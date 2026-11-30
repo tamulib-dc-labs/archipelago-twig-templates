@@ -1,4 +1,7 @@
 {#-
+Last updated 11/30/2026. Download modal: images can be downloaded as the original
+or as a High / Medium / Low JPG from the IIIF server (restores what PR #60 offered
+as TIFs). Fixed the unreadable file label on the Download button.
 Also 09/18/2026. Rights Statement now resolves on the vocabulary code rather than
 on string equality against a full URI, so recorded variants (https, no trailing
 slash, array-valued) stop rendering an empty field. Added the download terms
@@ -342,8 +345,22 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
                  ),
   'tamu_about':  attribute(attribute(f, 'flv:pronom')|default({}), 'label')|default(
                    attribute(f, 'dr:mimetype')|default('')
-                 )
+                 ),
+  'tamu_base':   ('.' in f.name|default('')) ? (f.name|split('.')|slice(0, -1)|join('.')) : f.name|default('file')
 })) %}
+
+{# JPG renditions of images, served by the IIIF Image API (Cantaloupe). Same
+   identifier scheme as the IIIF manifests use. These replace the High / Medium /
+   Low TIF links of PR #60, which were never merged and were lost when the terms
+   modal (PR #54) was deployed. #}
+{% set dl_webserverurl = url('<front>')|render|replace({':8001/':''}) ~ ':8183/iiif/2/' %}
+{% set dl_iiifserverurl = iiif_server ? iiif_server ~ '/' : dl_webserverurl %}
+{% set dl_files = dl_files|map(f => f|merge({
+  'tamu_iiif': (f.tamu_kind == 'Image' and f.url|default('') is not empty)
+                 ? dl_iiifserverurl ~ (f.url|replace({'s3://':''})|replace({'private://':''})|url_encode)
+                 : ''
+})) %}
+{% set dl_has_jpg = dl_files|filter(f => f.tamu_iiif is not empty)|length > 0 %}
 
 {% set dl_file_count = dl_files|length %}
 {% set dl_terms_enabled = dl_file_count > 0 or file_download_restricted %}
@@ -1265,10 +1282,11 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
         <a href="{{ rights_contact_url }}" target="_blank" rel="noopener">Contact {{ rights_contact_name }}</a>.
       </p>
 
-      {% if not file_download_restricted and dl_file_count > 1 %}
-      {# Only when the object actually exposes more than one derivative. The
-         terms above are read once, not once per format. #}
-      <fieldset class="tamu-dlterms__picker">
+      {% if not file_download_restricted and dl_file_count > 0 %}
+      {# The file list is always rendered, because the radios carry the data the
+         script needs, but it is only shown when there is more than one file to
+         choose from. The terms above are read once, not once per format. #}
+      <fieldset class="tamu-dlterms__picker"{{ dl_file_count > 1 ? '' : ' hidden' }}>
         <legend class="tamu-dlterms__pickerlabel">Choose a file</legend>
         {% for f in dl_files %}
         <label class="tamu-dlterms__option">
@@ -1276,6 +1294,8 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
                  data-dl-href="/do/{{ node.uuid.value }}/file/{{ f.tamu_uuid }}/download/{{ f.tamu_name }}"
                  data-dl-format="{{ f.tamu_format }}"
                  data-dl-size="{{ f.tamu_size }}"
+                 data-dl-iiif="{{ f.tamu_iiif }}"
+                 data-dl-base="{{ f.tamu_base }}"
                  {{ loop.first ? 'checked' : '' }}>
           <span class="tamu-dlterms__optionbody">
             <span class="tamu-dlterms__optionhead">
@@ -1284,6 +1304,34 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
             <span class="tamu-dlterms__optionnote">
               {{ f.tamu_kind }}{% if f.tamu_about %} &mdash; {{ f.tamu_about }}{% endif %}
             </span>
+          </span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      {% endif %}
+
+      {% if not file_download_restricted and dl_has_jpg %}
+      {# Images only: the original master (JP2/TIFF) or a JPG made on the fly by
+         the IIIF server. The script hides this when the chosen file is not an
+         image. "max" rather than "full" so Cantaloupe caps very large images at
+         its max_pixels limit instead of refusing them. #}
+      <fieldset class="tamu-dlterms__picker tamu-dlterms__format" id="tamu-dlterms-format">
+        <legend class="tamu-dlterms__pickerlabel">Choose a format</legend>
+        {% set dl_variants = [
+          {'key': 'original', 'head': 'Original',     'note': 'The archival master, as preserved. Largest file.'},
+          {'key': 'high',     'head': 'JPG · High',   'note': 'Full resolution JPG.',  'region': 'max'},
+          {'key': 'medium',   'head': 'JPG · Medium', 'note': 'Half-size JPG.',        'region': 'pct:50'},
+          {'key': 'low',      'head': 'JPG · Low',    'note': 'Quarter-size JPG, quick to download.', 'region': 'pct:25'}
+        ] %}
+        {% for v in dl_variants %}
+        <label class="tamu-dlterms__option">
+          <input type="radio" name="tamu-dlterms-variant" value="{{ v.key }}"
+                 data-dl-size-param="{{ v.region|default('') }}"
+                 data-dl-head="{{ v.head }}"
+                 {{ loop.first ? 'checked' : '' }}>
+          <span class="tamu-dlterms__optionbody">
+            <span class="tamu-dlterms__optionhead">{{ v.head }}{% if v.key == 'original' %} <span class="tamu-dlterms__origfmt" id="tamu-dlterms-origfmt"></span>{% endif %}</span>
+            <span class="tamu-dlterms__optionnote">{{ v.note }}</span>
           </span>
         </label>
         {% endfor %}
@@ -1491,6 +1539,16 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 }
 .tamu-dlterms__btn--primary:hover,
 .tamu-dlterms__btn--primary:focus { color: #fff; }
+/* The theme styles spans inside buttons and labels italic and grey, which left
+   the file name on the Download button dark-on-maroon and unreadable. */
+#tamu-dlterms-golabel {
+  font-style: normal; font-weight: inherit; color: inherit; opacity: 1; margin-left: .25rem;
+}
+.tamu-dlterms .tamu-dlterms__optionhead,
+.tamu-dlterms .tamu-dlterms__optionnote,
+.tamu-dlterms .tamu-dlterms__origfmt { font-style: normal; }
+.tamu-dlterms .tamu-dlterms__origfmt { font-weight: 400; color: var(--tamu-muted); }
+.tamu-dlterms__picker[hidden] { display: none; }
 
 /* Never remove the focus ring: this dialog is operable by keyboard alone. */
 .tamu-dlterms :focus-visible,
@@ -1526,6 +1584,8 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
   var dialog  = root.querySelector('.tamu-dlterms__dialog');
   var goLink  = document.getElementById('tamu-dlterms-go');
   var goLabel = document.getElementById('tamu-dlterms-golabel');
+  var formatSet = document.getElementById('tamu-dlterms-format');
+  var origFmt = document.getElementById('tamu-dlterms-origfmt');
   var copyBtn = document.getElementById('tamu-dlterms-copy');
   var creditEl = document.getElementById('tamu-dlterms-credit');
   var lastTrigger = null;
@@ -1550,14 +1610,31 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
       }
       if (!chosen) { radios[0].checked = true; chosen = radios[0]; }
     }
-    if (chosen && goLink) {
-      goLink.setAttribute('href', chosen.getAttribute('data-dl-href'));
-      if (goLabel) {
-        var fmt = chosen.getAttribute('data-dl-format') || '';
-        var size = chosen.getAttribute('data-dl-size') || '';
-        goLabel.textContent = size ? (fmt + ' · ' + size) : fmt;
+    if (!chosen || !goLink) { return; }
+
+    var fmt  = chosen.getAttribute('data-dl-format') || '';
+    var size = chosen.getAttribute('data-dl-size') || '';
+    var original = size ? (fmt + ' · ' + size) : fmt;
+    var href = chosen.getAttribute('data-dl-href');
+    var label = original;
+
+    // Images can also be fetched as a JPG from the IIIF server.
+    var iiif = chosen.getAttribute('data-dl-iiif') || '';
+    if (formatSet) {
+      formatSet.hidden = !iiif;
+      if (origFmt) { origFmt.textContent = original ? '(' + original + ')' : ''; }
+      var variant = root.querySelector('input[name="tamu-dlterms-variant"]:checked');
+      var region = (iiif && variant) ? variant.getAttribute('data-dl-size-param') : '';
+      if (region) {
+        var name = (chosen.getAttribute('data-dl-base') || 'image') + '_' + variant.value + '.jpg';
+        href = iiif + '/full/' + region + '/0/default.jpg?response-content-disposition=' +
+          encodeURIComponent('attachment; filename="' + name + '"');
+        label = variant.getAttribute('data-dl-head') || 'JPG';
       }
     }
+
+    goLink.setAttribute('href', href);
+    if (goLabel) { goLabel.textContent = label; }
   }
 
   function open(trigger, uuid) {
@@ -1604,6 +1681,7 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 
   root.addEventListener('change', function (e) {
     if (e.target && e.target.name === 'tamu-dlterms-file') { syncSelection(e.target.value); }
+    if (e.target && e.target.name === 'tamu-dlterms-variant') { syncSelection(null); }
   });
 
   // Downloading is the end of the interaction; leaving the dialog open over a
