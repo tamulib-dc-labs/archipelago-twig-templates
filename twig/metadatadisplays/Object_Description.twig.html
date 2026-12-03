@@ -1060,7 +1060,8 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
     {% endif %}
   {% endfor %}
 {% endif %}
-{{ _self.html_output('Related Item', data.related_record) }}
+{{ _self.html_output('Related Record', data.related_record) }}
+{{ _self.html_output('Related Resource', data.related_resource) }}
 {{ _self.html_output('Original Publication', data.original_publication) }}
 
 {# Notes and contents #}
