@@ -542,12 +542,12 @@
 {% if data.related_record is iterable %}
   {% for item in data.related_record %}
     <relatedItem type="isReferencedBy" displayLabel="Catalog Record">
-      <titleInfo><title>{{ item }}</title></titleInfo>
+      <location><url>{{ item }}</url></location>
     </relatedItem>
   {% endfor %}
   {% else %}
   <relatedItem type="isReferencedBy" displayLabel="Catalog Record">
-      <title><titleInfo>{{ data.related_record }}</titleInfo></title>
+      <location><url>{{ data.related_record }}</url></location>
     </relatedItem>
 {% endif %}
 {% endif %}
