@@ -21,7 +21,7 @@ Without Double quotes.
    enlarged from a smaller image. -- #}
 {% set width = 480 %}
 {# -- Which ADO Types to check for childen --#}
-{% set ado_types_with_children = ['CreativeWorkSeries','Book','Card','NewspaperIssue','Album'] %}
+{% set ado_types_with_children = ['CreativeWorkSeries','Book','Album','Manuscript','Box_Folder'] %}
 {# -- The IIIF Server URLS -- #}
 {% set Webserverurl =  url('<front>')|render|replace({':8001/':''}) ~ ':8183/iiif/2/' %}
 {% set IIIFserverurl = iiif_server ? iiif_server ~ '/': Webserverurl %}
