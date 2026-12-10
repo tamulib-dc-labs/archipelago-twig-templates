@@ -444,6 +444,15 @@ Uses Archipelago's default Simple Dublin Core XML template as base. #}
      		<dc:relation>{{ data.related_record }}</dc:relation>
      {% endif %} 
 {% endif %}
+{% if data.related_resource|length > 0 %}
+     {% if data.related_resource is iterable %}
+     	{% for related_resource in data.related_resource %}
+       		<dc:relation>{{ related_resource }}</dc:relation>
+     	{% endfor %}
+     {% else %}
+     		<dc:relation>{{ data.related_resource }}</dc:relation>
+     {% endif %} 
+{% endif %}
 {% if data.related_url|length > 0 %}
      {% if data.related_url is iterable %}
      	{% for related_url in data.related_url %}

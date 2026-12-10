@@ -551,6 +551,19 @@
     </relatedItem>
 {% endif %}
 {% endif %}
+{% if data.related_resource %}
+{% if data.related_resource is iterable %}
+  {% for item in data.related_resource %}
+    <relatedItem type="host" displayLabel="Related Resource">
+      <title><titleInfo>{{ item }}</titleInfo></title>
+    </relatedItem>
+  {% endfor %}
+  {% else %}
+  <relatedItem type="host" displayLabel="Related Resource">
+      <title><titleInfo>{{ data.related_resource }}</titleInfo></title>
+    </relatedItem>
+{% endif %}
+{% endif %}
 {% if data.related_url %}
 {% if data.related_url is iterable %}
 {% for url in data.related_url %}
