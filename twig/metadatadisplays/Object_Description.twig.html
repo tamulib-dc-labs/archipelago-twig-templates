@@ -1060,7 +1060,8 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
     {% endif %}
   {% endfor %}
 {% endif %}
-{{ _self.html_output('Related Item', data.related_record) }}
+{{ _self.html_output('Related Record', data.related_record) }}
+{{ _self.html_output('Related Resource', data.related_resource) }}
 {{ _self.html_output('Original Publication', data.original_publication) }}
 
 {# Notes and contents #}
@@ -1185,37 +1186,38 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 {% set dl_title = (((data.label is iterable ? data.label : [data.label|default('')])|filter(v => v is not empty)|first)|default(node.label()))|trim %}
 {% set dl_first = dl_file_count > 0 ? (dl_files|first) : null %}
 
-<div class="tamu-dlterms" id="tamu-dlterms" data-open="false">
-  {# The overlay is a sibling of the dialog and only exists while the modal is
-     open - a position:fixed backdrop left in the page swallows clicks on
-     anything below it, sticky site header included. #}
-  <div class="tamu-dlterms__backdrop" data-tamu-dlterms-dismiss></div>
-
-  <div class="tamu-dlterms__dialog" role="dialog" aria-modal="true" aria-labelledby="tamu-dlterms-title">
+<div class="tamu-dlterms" id="tamu-dlterms">
+  {# A native modal <dialog>: showModal() puts it in the top layer and makes the
+     rest of the page inert, so neither Tab nor a screen reader's reading cursor
+     can wander into the page behind it, and Esc closes it. The heading takes
+     focus on open, so the dialog is read from its title down. #}
+  <dialog class="tamu-dlterms__dialog" id="tamu-dlterms-dialog" aria-labelledby="tamu-dlterms-title" aria-describedby="tamu-dlterms-intro">
     <div class="tamu-dlterms__head">
       <div>
         <p class="tamu-dlterms__eyebrow">Download</p>
-        <h2 class="tamu-dlterms__title" id="tamu-dlterms-title">{{ dl_title }}</h2>
+        <h2 class="tamu-dlterms__title" id="tamu-dlterms-title" tabindex="-1">{{ dl_title }}</h2>
       </div>
       <button type="button" class="tamu-dlterms__close" data-tamu-dlterms-dismiss aria-label="Close">
-        <span aria-hidden="true">&#10005;</span>
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
 
+    {# Only the body scrolls, so the title and the Download button stay on
+       screen however long the terms are. #}
     <div class="tamu-dlterms__body">
       {% if file_download_restricted %}
-      <p class="tamu-dlterms__intro">This item can be viewed online, but its files are not available for download.</p>
+      <p class="tamu-dlterms__intro" id="tamu-dlterms-intro">This item can be viewed online, but its files are not available for download.</p>
       {% else %}
-      <p class="tamu-dlterms__intro">Please review the terms of use for this item before downloading.</p>
+      <p class="tamu-dlterms__intro" id="tamu-dlterms-intro">Please review the terms of use for this item before downloading.</p>
       {% endif %}
 
       {# Terms. Restricted outranks the rights state: when the files cannot be
          had at all, the reason for that is the thing to say first. #}
       {% if file_download_restricted %}
-      <section class="tamu-dlterms__terms tamu-dlterms__terms--restricted" aria-label="Access restriction">
-        <div class="tamu-dlterms__icon" aria-hidden="true">&#9888;</div>
+      <section class="tamu-dlterms__terms tamu-dlterms__terms--restricted" aria-labelledby="tamu-dlterms-termslabel">
+        <svg class="tamu-dlterms__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l10 18H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></svg>
         <div class="tamu-dlterms__termsbody">
-          <p class="tamu-dlterms__rightslabel">Files restricted</p>
+          <h3 class="tamu-dlterms__rightslabel" id="tamu-dlterms-termslabel">Files restricted</h3>
           <p class="tamu-dlterms__rightsdesc">
             {% if data_embargo.embargoed %}
             Access to this item&rsquo;s files is limited to the Texas A&amp;M campus network. The full description of the item is available to everyone.
@@ -1232,15 +1234,16 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
         </div>
       </section>
       {% else %}
-      <section class="tamu-dlterms__terms tamu-dlterms__terms--{{ rights_state }}" aria-label="Terms of use">
-        <div class="tamu-dlterms__icon" aria-hidden="true">&#169;</div>
+      <section class="tamu-dlterms__terms tamu-dlterms__terms--{{ rights_state }}" aria-labelledby="tamu-dlterms-termslabel">
+        {% if rights_badge %}
+        {# The RightsStatements.org button names the statement itself; the
+           heading beside it says the same in text, so the image is decorative. #}
+        <img class="tamu-dlterms__badge" src="{{ rights_badge }}" alt="">
+        {% else %}
+        <svg class="tamu-dlterms__icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 9.5a4 4 0 1 0 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        {% endif %}
         <div class="tamu-dlterms__termsbody">
-          <p class="tamu-dlterms__rightslabel">
-            {{ rights_label }}
-            {% if rights_badge %}
-            <img class="tamu-dlterms__badge" src="{{ rights_badge }}" alt="" title="{{ rights_label }}">
-            {% endif %}
-          </p>
+          <h3 class="tamu-dlterms__rightslabel" id="tamu-dlterms-termslabel">{{ rights_label }}</h3>
           {% if rights_state == 'freetext' %}
           <p class="tamu-dlterms__rightsdesc">{{ rights_raw }}</p>
           {% elseif rights_desc %}
@@ -1263,7 +1266,7 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
             {% else %}
             From this item&rsquo;s rights statement &middot;
             {% endif %}
-            <a href="{{ rights_raw }}" target="_blank" rel="noopener">{{ rights_raw }}</a>
+            <a href="{{ rights_raw }}" target="_blank" rel="noopener">{{ rights_raw }}<span class="tamu-dlterms__sr"> (opens in a new tab)</span></a>
           </p>
           {% elseif rights_source == 'collection' %}
           <p class="tamu-dlterms__source">Inherited from the collection {{ rights_inherited_from }}</p>
@@ -1278,48 +1281,55 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
       {# Give people the credit line rather than asking them to reassemble one
          from a bullet list - that is how credit lines get mangled. This is the
          same string the IIIF manifest publishes as its requiredStatement. #}
-      <section class="tamu-dlterms__credit">
-        <div>
-          <p class="tamu-dlterms__creditlabel">Please include this credit line</p>
+      <section class="tamu-dlterms__credit" aria-labelledby="tamu-dlterms-creditlabel">
+        <div class="tamu-dlterms__creditbody">
+          <h3 class="tamu-dlterms__creditlabel" id="tamu-dlterms-creditlabel">Please include this credit line</h3>
           <p class="tamu-dlterms__creditvalue" id="tamu-dlterms-credit">{{ credit_line }}</p>
         </div>
-        <button type="button" class="tamu-dlterms__copy" id="tamu-dlterms-copy" data-copied="false">
-          <span class="tamu-dlterms__copytext">Copy</span>
+        <button type="button" class="tamu-dlterms__btn tamu-dlterms__btn--outline tamu-dlterms__copy" id="tamu-dlterms-copy">
+          <span class="tamu-dlterms__copytext">Copy</span><span class="tamu-dlterms__sr"> credit line</span>
         </button>
+        {# Says whether the copy worked, to everyone: screen readers hear it
+           (role=status), and when the browser blocks copying, sighted readers
+           need the instruction too. Empty, it takes no space. #}
+        <p class="tamu-dlterms__copystatus" id="tamu-dlterms-copystatus" role="status"></p>
       </section>
       {% endif %}
 
       {# A peer of the other terms, in the body - not tucked into the footer. #}
       <p class="tamu-dlterms__contact">
-        <span class="tamu-dlterms__contacticon" aria-hidden="true">&#9993;</span>
-        Questions about usage or reproduction?
-        <a href="{{ rights_contact_url }}" target="_blank" rel="noopener">Contact {{ rights_contact_name }}</a>.
+        <svg class="tamu-dlterms__contacticon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18"><rect x="3" y="5" width="18" height="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 6l9 7 9-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <span>Questions about usage or reproduction?
+        <a href="{{ rights_contact_url }}" target="_blank" rel="noopener">Contact {{ rights_contact_name }}<span class="tamu-dlterms__sr"> (opens in a new tab)</span></a>.</span>
       </p>
 
       {% if not file_download_restricted and dl_file_count > 0 %}
       {# The file list is always rendered, because the radios carry the data the
          script needs, but it is only shown when there is more than one file to
-         choose from. The terms above are read once, not once per format. #}
+         choose from. The terms above are read once, not once per format.
+         Each option: the label is the radio's name, the note its description,
+         and the label stretches over the whole card so any of it can be
+         clicked. #}
       <fieldset class="tamu-dlterms__picker"{{ dl_file_count > 1 ? '' : ' hidden' }}>
         <legend class="tamu-dlterms__pickerlabel">Choose a file</legend>
         {% for f in dl_files %}
-        <label class="tamu-dlterms__option">
+        <div class="tamu-dlterms__option">
           <input type="radio" name="tamu-dlterms-file" value="{{ f.tamu_uuid }}"
+                 id="tamu-dlterms-file-{{ loop.index }}"
+                 aria-describedby="tamu-dlterms-file-{{ loop.index }}-note"
                  data-dl-href="/do/{{ node.uuid.value }}/file/{{ f.tamu_uuid }}/download/{{ f.tamu_name }}"
                  data-dl-format="{{ f.tamu_format }}"
                  data-dl-size="{{ f.tamu_size }}"
                  data-dl-iiif="{{ f.tamu_iiif }}"
                  data-dl-base="{{ f.tamu_base }}"
                  {{ loop.first ? 'checked' : '' }}>
-          <span class="tamu-dlterms__optionbody">
-            <span class="tamu-dlterms__optionhead">
-              {{ f.tamu_format }}{% if f.tamu_size %} &middot; {{ f.tamu_size }}{% endif %}
-            </span>
-            <span class="tamu-dlterms__optionnote">
-              {{ f.tamu_kind }}{% if f.tamu_about %} &mdash; {{ f.tamu_about }}{% endif %}
-            </span>
+          <label class="tamu-dlterms__optionhead" for="tamu-dlterms-file-{{ loop.index }}">
+            {{ f.tamu_format }}{% if f.tamu_size %} &middot; {{ f.tamu_size }}{% endif %}
+          </label>
+          <span class="tamu-dlterms__optionnote" id="tamu-dlterms-file-{{ loop.index }}-note">
+            {{ f.tamu_kind }}{% if f.tamu_about %} &mdash; {{ f.tamu_about }}{% endif %}
           </span>
-        </label>
+        </div>
         {% endfor %}
       </fieldset>
       {% endif %}
@@ -1338,30 +1348,30 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
           {'key': 'low',      'head': 'JPG · Low',    'note': 'Quarter-size JPG, quick to download.', 'region': 'pct:25'}
         ] %}
         {% for v in dl_variants %}
-        <label class="tamu-dlterms__option">
+        <div class="tamu-dlterms__option">
           <input type="radio" name="tamu-dlterms-variant" value="{{ v.key }}"
+                 id="tamu-dlterms-variant-{{ v.key }}"
+                 aria-describedby="tamu-dlterms-variant-{{ v.key }}-note"
                  data-dl-size-param="{{ v.region|default('') }}"
                  data-dl-head="{{ v.head }}"
                  {{ loop.first ? 'checked' : '' }}>
-          <span class="tamu-dlterms__optionbody">
-            <span class="tamu-dlterms__optionhead">{{ v.head }}{% if v.key == 'original' %} <span class="tamu-dlterms__origfmt" id="tamu-dlterms-origfmt"></span>{% endif %}</span>
-            <span class="tamu-dlterms__optionnote">{{ v.note }}</span>
-          </span>
-        </label>
+          <label class="tamu-dlterms__optionhead" for="tamu-dlterms-variant-{{ v.key }}">{{ v.head }}{% if v.key == 'original' %} <span class="tamu-dlterms__origfmt" id="tamu-dlterms-origfmt"></span>{% endif %}</label>
+          <span class="tamu-dlterms__optionnote" id="tamu-dlterms-variant-{{ v.key }}-note">{{ v.note }}</span>
+        </div>
         {% endfor %}
       </fieldset>
       {% endif %}
 
       {% if dl_pages_note %}
       {# Files this page cannot offer: see dl_pages_note. #}
-      <div class="tamu-dlterms__pagesnote" role="note">
-        <p class="tamu-dlterms__pickerlabel">{{ is_collection_bundle ? 'Downloading pages' : 'More files' }}</p>
+      <section class="tamu-dlterms__pagesnote" aria-labelledby="tamu-dlterms-pageslabel">
+        <h3 class="tamu-dlterms__pickerlabel" id="tamu-dlterms-pageslabel">{{ is_collection_bundle ? 'Downloading pages' : 'More files' }}</h3>
         {% if is_collection_bundle %}
         <p>Each page of this item is a separate record with its own files. To download a page, click it to open its record, then use the <strong>Download</strong> menu there.</p>
         {% else %}
-        <p>This item has more files than can be listed here. To request them, <a href="{{ rights_contact_url }}" target="_blank" rel="noopener">contact {{ rights_contact_name }}</a>.</p>
+        <p>This item has more files than can be listed here. To request them, <a href="{{ rights_contact_url }}" target="_blank" rel="noopener">contact {{ rights_contact_name }}<span class="tamu-dlterms__sr"> (opens in a new tab)</span></a>.</p>
         {% endif %}
-      </div>
+      </section>
       {% endif %}
 
       {% if not file_download_restricted and dl_file_count > 0 %}
@@ -1370,51 +1380,61 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
     </div>
 
     <div class="tamu-dlterms__foot">
-      <button type="button" class="tamu-dlterms__btn tamu-dlterms__btn--quiet" data-tamu-dlterms-dismiss>
+      <button type="button" class="tamu-dlterms__btn tamu-dlterms__btn--outline" data-tamu-dlterms-dismiss>
         {{ (file_download_restricted or dl_file_count == 0) ? 'Close' : 'Cancel' }}
       </button>
       {% if file_download_restricted %}
       <a class="tamu-dlterms__btn tamu-dlterms__btn--primary" href="{{ rights_contact_url }}" target="_blank" rel="noopener">
-        Request research access
+        Request research access<span class="tamu-dlterms__sr"> (opens in a new tab)</span>
       </a>
       {% elseif dl_first %}
       <a class="tamu-dlterms__btn tamu-dlterms__btn--primary" id="tamu-dlterms-go" download rel="nofollow"
          href="/do/{{ node.uuid.value }}/file/{{ dl_first.tamu_uuid }}/download/{{ dl_first.tamu_name }}">
-        Download <span id="tamu-dlterms-golabel">{{ dl_first.tamu_format }}{% if dl_first.tamu_size %} &middot; {{ dl_first.tamu_size }}{% endif %}</span>
+        Download <span class="tamu-dlterms__golabel" id="tamu-dlterms-golabel">{{ dl_first.tamu_format }}{% if dl_first.tamu_size %} &middot; {{ dl_first.tamu_size }}{% endif %}</span>
       </a>
       {% endif %}
     </div>
-  </div>
+  </dialog>
 </div>
 
 <style>
 /* Scoped to .tamu-dlterms / .tamu-rights so nothing here can reach the rest of
    the page.
 
-   The values below are the ones measured off the live site. They are declared
-   as custom properties in one place so the theme's own variables can be
-   substituted here once their names are confirmed, rather than having colours
-   and faces scattered through the rules. */
+   Looks follow Aggie UX (aggieux.tamu.edu, v2), which has no modal of its
+   own: square corners; the AUX primary button (maroon, 2px maroon-dark
+   border, Work Sans 700 uppercase) for Download and the outline button for
+   Cancel and Copy; AUX radio fields (native radio, Work Sans label, grey-800
+   helper text) as option cards; maroon focus rings.
+
+   Text colours all reach WCAG AA (4.5:1) on the backgrounds they sit on:
+   --tamu-muted is 5.4:1 on the grey panel (the old #6b7880 was 4.2:1), and
+   --tamu-amber 6.1:1 on its tint (the old #b26a00 was 3.9:1). */
 .tamu-dlterms,
 .tamu-rights {
   --tamu-maroon: #500000;
-  --tamu-btn: #732f2f;
-  --tamu-btn-border: #3c0000;
+  --tamu-maroon-dark: #3c0000;
+  --tamu-maroon-light: #732f2f;
   --tamu-body: #3b4952;
-  --tamu-rule: #d8dde0;
-  --tamu-panel: #f4f5f6;
-  --tamu-amber: #b26a00;
+  --tamu-helper: #3e3e3e;
+  --tamu-muted: #5b6670;
+  --tamu-rule: #d1d1d1;
+  --tamu-field: #a7a7a7;
+  --tamu-panel: #f6f6f6;
+  --tamu-hover: #eaeaea;
+  --tamu-amber: #8a4f00;
   --tamu-amber-bg: #fdf6ea;
-  --tamu-muted: #6b7880;
   --tamu-sans: "Work Sans", Arial, sans-serif;
   --tamu-serif: "Droid Serif", Georgia, serif;
 }
 
-/* Rights row on the Description tab */
+/* Rights row on the Description tab. The badge needs a width: with
+   border-box sizing a width-less SVG in this flex row shrinks to its
+   padding, a plain maroon square. 152px is a 120px logo in 16px padding. */
 .tamu-rights { display: flex; gap: 1rem; align-items: flex-start; }
 .tamu-rights__badge { flex: 0 0 auto; }
 .tamu-rights__badge img {
-  max-width: 120px; height: auto;
+  display: block; width: 9.5rem; max-width: none; height: auto;
   background-color: var(--tamu-maroon); padding: 1em;
 }
 .tamu-rights__body { min-width: 0; }
@@ -1430,183 +1450,239 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 .tamu-rights__source a { word-break: break-all; }
 .tamu-rights--fallback .tamu-rights__label,
 .tamu-rights--unknown_uri .tamu-rights__label { color: var(--tamu-muted); }
+@media (max-width: 575.98px) {
+  .tamu-rights { flex-direction: column; gap: .75rem; }
+}
 
-/* Modal shell. Visibility is driven by a data attribute rather than the hidden
-   attribute: display:flex on this element would override [hidden] and leave the
-   dialog on screen permanently. */
-.tamu-dlterms[data-open="false"] { display: none; }
-.tamu-dlterms[data-open="true"] {
-  display: block; position: fixed; inset: 0; z-index: 2000;
-}
-.tamu-dlterms__backdrop { position: absolute; inset: 0; background: rgba(20, 24, 27, .55); }
+/* ---- Dialog shell ---- */
 .tamu-dlterms__dialog {
-  position: relative; z-index: 1;
   width: min(40rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
-  margin: 1rem auto; overflow-y: auto;
-  background: #fff; border-radius: 10px;
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0; border: 0; border-top: 6px solid var(--tamu-maroon); border-radius: 0;
+  background: #fff; color: var(--tamu-body);
+  font-family: var(--tamu-sans);
   box-shadow: 0 18px 48px rgba(0, 0, 0, .3);
-  display: flex; flex-direction: column;
 }
+.tamu-dlterms__dialog[open] { display: flex; flex-direction: column; }
+.tamu-dlterms__dialog::backdrop { background: rgba(20, 24, 27, .6); }
+
+/* The theme styles spans and paragraphs inside buttons and labels (italic,
+   grey); nothing in here should pick that up. */
+.tamu-dlterms__dialog :is(span, label, p, h2, h3) { font-style: normal; }
 
 .tamu-dlterms__head {
+  flex: 0 0 auto;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
-  padding: 1.25rem 1.5rem .75rem;
+  padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--tamu-rule);
 }
 .tamu-dlterms__eyebrow {
-  font-family: var(--tamu-sans); font-size: .75rem; font-weight: 600;
+  font-family: var(--tamu-sans); font-size: .8125rem; font-weight: 600;
   letter-spacing: .08em; text-transform: uppercase; color: var(--tamu-muted); margin: 0 0 .25rem;
 }
-.tamu-dlterms__title {
-  font-family: var(--tamu-sans); font-size: 1.6rem; line-height: 1.2; font-weight: 400;
-  color: var(--tamu-maroon); margin: 0;
+/* The title is the item's own name: kept in its own case, not the theme's
+   uppercase, so long titles stay readable. */
+.tamu-dlterms__dialog .tamu-dlterms__title {
+  font-family: var(--tamu-sans); font-size: 1.5rem; line-height: 1.25; font-weight: 600;
+  text-transform: none; letter-spacing: normal; color: var(--tamu-maroon); margin: 0;
 }
+.tamu-dlterms__title:focus { outline: none; }
+
+/* 44px square: an easy target, and the icon is drawn, not a font glyph. */
 .tamu-dlterms__close {
-  flex: 0 0 auto; background: none; border: 0; font-size: 1.1rem; line-height: 1;
-  padding: .4rem; border-radius: 6px; color: var(--tamu-body); cursor: pointer;
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 2.75rem; height: 2.75rem; margin: -.5rem -.75rem 0 0; padding: 0;
+  background: transparent; border: 2px solid transparent; border-radius: 0;
+  color: var(--tamu-maroon); cursor: pointer;
 }
-.tamu-dlterms__body { padding: 0 1.5rem; }
+.tamu-dlterms__close:hover { background: var(--tamu-hover); }
+
+.tamu-dlterms__body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 1.25rem 1.5rem .25rem;
+}
 .tamu-dlterms__intro {
   font-family: var(--tamu-serif); font-weight: 300; color: var(--tamu-body);
   font-size: 1rem; line-height: 1.5; margin: 0 0 1rem;
 }
 
+/* ---- Terms (AUX alert-style panel) ---- */
 .tamu-dlterms__terms {
-  display: flex; gap: .75rem; padding: .9rem 1rem;
-  border-left: 4px solid var(--tamu-maroon); background: var(--tamu-panel);
-  border-radius: 0 6px 6px 0; margin-bottom: 1rem;
+  display: flex; gap: 1rem; align-items: flex-start;
+  padding: 1rem 1.25rem; margin: 0 0 1rem;
+  background: var(--tamu-panel); border-left: 4px solid var(--tamu-maroon);
 }
 .tamu-dlterms__terms--fallback,
-.tamu-dlterms__terms--unknown_uri { border-left-color: var(--tamu-rule); }
+.tamu-dlterms__terms--unknown_uri { border-left-color: var(--tamu-field); }
 .tamu-dlterms__terms--restricted { border-left-color: var(--tamu-amber); background: var(--tamu-amber-bg); }
-.tamu-dlterms__icon { flex: 0 0 auto; font-size: 1.1rem; color: var(--tamu-maroon); line-height: 1.4; }
+.tamu-dlterms__icon { flex: 0 0 auto; color: var(--tamu-maroon); margin-top: .1rem; }
 .tamu-dlterms__terms--restricted .tamu-dlterms__icon { color: var(--tamu-amber); }
 .tamu-dlterms__terms--fallback .tamu-dlterms__icon,
 .tamu-dlterms__terms--unknown_uri .tamu-dlterms__icon { color: var(--tamu-muted); }
+/* RightsStatements.org button on its maroon tile, a 96px logo. */
+.tamu-dlterms__badge {
+  flex: 0 0 auto; display: block; width: 7.5rem; max-width: none; height: auto;
+  padding: .5rem .75rem; background: var(--tamu-maroon);
+}
 .tamu-dlterms__termsbody { min-width: 0; }
-.tamu-dlterms__rightslabel {
-  display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
-  font-family: var(--tamu-sans); font-weight: 600; color: var(--tamu-maroon); margin: 0 0 .3rem;
+.tamu-dlterms__dialog .tamu-dlterms__rightslabel {
+  font-family: var(--tamu-sans); font-size: 1.0625rem; line-height: 1.3; font-weight: 700;
+  text-transform: none; letter-spacing: normal; color: var(--tamu-maroon); margin: 0 0 .35rem;
 }
 .tamu-dlterms__terms--fallback .tamu-dlterms__rightslabel,
-.tamu-dlterms__terms--unknown_uri .tamu-dlterms__rightslabel { color: var(--tamu-muted); }
-.tamu-dlterms__terms--restricted .tamu-dlterms__rightslabel { color: var(--tamu-amber); }
-.tamu-dlterms__badge { height: 26px; width: auto; background: var(--tamu-maroon); padding: .25rem .4rem; border-radius: 3px; }
+.tamu-dlterms__terms--unknown_uri .tamu-dlterms__rightslabel { color: var(--tamu-body); }
+.tamu-dlterms__dialog .tamu-dlterms__terms--restricted .tamu-dlterms__rightslabel { color: var(--tamu-amber); }
 .tamu-dlterms__rightsdesc,
 .tamu-dlterms__details {
-  font-family: var(--tamu-serif); font-weight: 300; font-size: .95rem; line-height: 1.5;
-  color: var(--tamu-body); margin: 0 0 .35rem;
+  font-family: var(--tamu-serif); font-weight: 300; font-size: 1rem; line-height: 1.5;
+  color: var(--tamu-body); margin: 0 0 .4rem;
 }
-.tamu-dlterms__detailslabel,
-.tamu-dlterms__creditlabel,
-.tamu-dlterms__pickerlabel {
-  display: block; font-family: var(--tamu-sans); font-size: .7rem; font-weight: 600;
-  letter-spacing: .07em; text-transform: uppercase; color: var(--tamu-muted); margin-bottom: .15rem;
+.tamu-dlterms__detailslabel {
+  display: block; font-family: var(--tamu-sans); font-size: .8125rem; font-weight: 600;
+  color: var(--tamu-helper); margin-bottom: .15rem;
 }
-.tamu-dlterms__source { font-family: var(--tamu-sans); font-size: .78rem; color: var(--tamu-muted); margin: .3rem 0 0; }
+.tamu-dlterms__source {
+  font-family: var(--tamu-sans); font-size: .875rem; line-height: 1.4; color: var(--tamu-muted); margin: .4rem 0 0;
+}
 .tamu-dlterms__source a { word-break: break-all; }
+.tamu-dlterms__body a { color: var(--tamu-maroon); text-decoration: underline; text-underline-offset: .15em; }
+.tamu-dlterms__body a:hover { text-decoration-thickness: 2px; }
 
+/* ---- Credit line ---- */
 .tamu-dlterms__credit {
-  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-  background: var(--tamu-panel); border-radius: 6px; padding: .85rem 1rem; margin-bottom: 1rem;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem;
+  padding: 1rem 1.25rem; margin: 0 0 1rem;
+  background: var(--tamu-panel);
+}
+.tamu-dlterms__creditbody { flex: 1 1 14rem; min-width: 0; }
+.tamu-dlterms__copystatus {
+  flex: 1 0 100%; margin: 0;
+  font-family: var(--tamu-sans); font-size: .875rem; line-height: 1.4; color: var(--tamu-helper);
+}
+.tamu-dlterms__copystatus:empty { display: none; }
+.tamu-dlterms__dialog .tamu-dlterms__creditlabel {
+  font-family: var(--tamu-sans); font-size: .875rem; line-height: 1.3; font-weight: 600;
+  text-transform: none; letter-spacing: normal; color: var(--tamu-helper); margin: 0 0 .25rem;
 }
 .tamu-dlterms__creditvalue {
-  font-family: var(--tamu-serif); font-weight: 300; color: var(--tamu-body);
-  font-size: .95rem; line-height: 1.4; margin: 0;
+  font-family: var(--tamu-serif); font-weight: 400; color: var(--tamu-body);
+  font-size: 1rem; line-height: 1.4; margin: 0;
 }
-.tamu-dlterms__copy {
-  flex: 0 0 auto; font-family: var(--tamu-sans); font-size: .8rem; font-weight: 600;
-  background: #fff; color: var(--tamu-body);
-  border: 1px solid var(--tamu-rule); border-radius: 6px; padding: .4rem .8rem; cursor: pointer;
-}
-.tamu-dlterms__copy[data-copied="true"] { color: var(--tamu-maroon); border-color: var(--tamu-maroon); }
 
 .tamu-dlterms__contact {
-  font-family: var(--tamu-serif); font-weight: 300; font-size: .95rem; line-height: 1.5;
-  color: var(--tamu-body); margin: 0 0 1rem;
+  display: flex; gap: .5rem; align-items: flex-start;
+  font-family: var(--tamu-serif); font-weight: 300; font-size: 1rem; line-height: 1.5;
+  color: var(--tamu-body); margin: 0 0 1.25rem;
 }
-.tamu-dlterms__contacticon { margin-right: .4rem; }
+.tamu-dlterms__contacticon { flex: 0 0 auto; color: var(--tamu-maroon); margin-top: .2rem; }
 
-.tamu-dlterms__picker { border: 0; padding: 0; margin: 0 0 1rem; }
-.tamu-dlterms__option {
-  display: flex; gap: .6rem; align-items: flex-start;
-  border: 1px solid var(--tamu-rule); border-radius: 6px;
-  padding: .6rem .8rem; margin-bottom: .4rem; cursor: pointer;
-}
-.tamu-dlterms__option:has(input:checked) { border-color: var(--tamu-maroon); background: var(--tamu-panel); }
-.tamu-dlterms__option input { margin-top: .25rem; flex: 0 0 auto; }
-.tamu-dlterms__optionbody { min-width: 0; }
-.tamu-dlterms__optionhead {
-  display: block; font-family: var(--tamu-sans); font-weight: 600;
-  font-size: .9rem; color: var(--tamu-body);
-}
-.tamu-dlterms__optionnote {
-  display: block; font-family: var(--tamu-serif); font-weight: 300;
-  font-size: .85rem; color: var(--tamu-muted);
-}
-
-.tamu-dlterms__sizenote {
-  font-family: var(--tamu-sans); font-size: .78rem; color: var(--tamu-muted); margin: 0 0 1rem;
-}
-
-.tamu-dlterms__foot {
-  display: flex; justify-content: flex-end; gap: .6rem;
-  padding: 1rem 1.5rem 1.25rem; border-top: 1px solid var(--tamu-rule); margin-top: auto;
-}
-.tamu-dlterms__btn {
-  font-family: var(--tamu-sans); font-size: .95rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .02em;
-  border-radius: 8px; padding: .6rem 1.1rem; cursor: pointer;
-  text-decoration: none; display: inline-block; text-align: center;
-}
-.tamu-dlterms__btn--quiet { background: #fff; color: var(--tamu-body); border: 1px solid var(--tamu-rule); }
-.tamu-dlterms__btn--primary {
-  background: var(--tamu-btn); color: #fff; border: 1px solid var(--tamu-btn-border);
-}
-.tamu-dlterms__btn--primary:hover,
-.tamu-dlterms__btn--primary:focus { color: #fff; }
-/* The theme styles spans inside buttons and labels italic and grey, which left
-   the file name on the Download button dark-on-maroon and unreadable. */
-#tamu-dlterms-golabel {
-  font-style: normal; font-weight: inherit; color: inherit; opacity: 1; margin-left: .25rem;
-}
-.tamu-dlterms .tamu-dlterms__optionhead,
-.tamu-dlterms .tamu-dlterms__optionnote,
-.tamu-dlterms .tamu-dlterms__origfmt { font-style: normal; }
-.tamu-dlterms .tamu-dlterms__origfmt { font-weight: 400; color: var(--tamu-muted); }
+/* ---- Pickers: AUX radio fields as cards ---- */
+.tamu-dlterms__picker { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
 .tamu-dlterms__picker[hidden] { display: none; }
-.tamu-dlterms__pagesnote {
-  border-left: 4px solid var(--tamu-maroon); background: var(--tamu-panel);
-  border-radius: 0 6px 6px 0; padding: .75rem 1rem; margin: 0 0 1rem;
+.tamu-dlterms__dialog .tamu-dlterms__pickerlabel {
+  float: none; width: auto; padding: 0;
+  font-family: var(--tamu-sans); font-size: 1rem; line-height: 1.3; font-weight: 600;
+  text-transform: none; letter-spacing: normal; color: var(--tamu-helper); margin: 0 0 .5rem;
 }
-.tamu-dlterms__pagesnote p:not(.tamu-dlterms__pickerlabel) {
-  font-family: var(--tamu-serif); font-weight: 300; font-size: .95rem; line-height: 1.5;
+.tamu-dlterms__option {
+  position: relative;
+  display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; align-items: start;
+  padding: .75rem 1rem; margin: 0 0 .5rem;
+  background: #fff; border: 2px solid var(--tamu-rule);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.tamu-dlterms__option:hover { border-color: var(--tamu-field); }
+.tamu-dlterms__option:has(input:checked) { border-color: var(--tamu-maroon); background: var(--tamu-panel); }
+.tamu-dlterms__option:has(input:focus-visible) { outline: 3px solid var(--tamu-maroon-light); outline-offset: 2px; }
+.tamu-dlterms__option input {
+  grid-row: 1 / span 2; width: 1.25rem; height: 1.25rem; margin: .1rem 0 0;
+  accent-color: var(--tamu-maroon); cursor: pointer;
+}
+.tamu-dlterms__option input:focus-visible { outline: none; }
+.tamu-dlterms__dialog .tamu-dlterms__optionhead {
+  display: block; margin: 0; padding: 0;
+  font-family: var(--tamu-sans); font-size: 1rem; line-height: 1.4; font-weight: 600;
+  text-transform: none; color: var(--tamu-body); cursor: pointer;
+}
+/* The label covers the whole card, so the note and the padding click too. */
+.tamu-dlterms__optionhead::after { content: ""; position: absolute; inset: 0; }
+.tamu-dlterms__optionnote {
+  display: block; grid-column: 2;
+  font-family: var(--tamu-serif); font-weight: 400; font-size: .9375rem; line-height: 1.45;
+  color: var(--tamu-helper);
+}
+.tamu-dlterms__dialog .tamu-dlterms__origfmt { font-weight: 400; color: var(--tamu-muted); }
+
+.tamu-dlterms__pagesnote {
+  padding: 1rem 1.25rem; margin: 0 0 1rem;
+  background: var(--tamu-panel); border-left: 4px solid var(--tamu-maroon);
+}
+.tamu-dlterms__pagesnote p {
+  font-family: var(--tamu-serif); font-weight: 300; font-size: 1rem; line-height: 1.5;
   color: var(--tamu-body); margin: 0;
 }
 
+.tamu-dlterms__sizenote {
+  font-family: var(--tamu-sans); font-size: .875rem; color: var(--tamu-muted); margin: 0 0 1rem;
+}
+
+/* ---- Footer and buttons (AUX) ---- */
+.tamu-dlterms__foot {
+  flex: 0 0 auto;
+  display: flex; justify-content: flex-end; align-items: center; gap: .75rem;
+  padding: 1rem 1.5rem; border-top: 1px solid var(--tamu-rule); background: #fff;
+}
+.tamu-dlterms__btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-height: 3rem; padding: .5rem 1.5rem;
+  font-family: var(--tamu-sans); font-size: 1rem; line-height: 1.2; font-weight: 700;
+  text-transform: uppercase; letter-spacing: normal; text-decoration: none; text-align: center;
+  border: 2px solid transparent; border-radius: 0; cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+}
+.tamu-dlterms__btn--primary { background: var(--tamu-maroon); border-color: var(--tamu-maroon-dark); color: #fff; }
+.tamu-dlterms__btn--primary:hover,
+.tamu-dlterms__btn--primary:focus { background: var(--tamu-maroon-light); color: #fff; text-decoration: none; }
+.tamu-dlterms__btn--outline { background: #fff; border-color: var(--tamu-maroon-dark); color: var(--tamu-maroon); }
+.tamu-dlterms__btn--outline:hover { background: var(--tamu-maroon); color: #fff; }
+.tamu-dlterms__dialog .tamu-dlterms__golabel { font-weight: inherit; color: inherit; opacity: 1; }
+/* Copy sits in the credit panel: the same outline button, a size smaller. */
+.tamu-dlterms__copy { flex: 0 0 auto; min-height: 2.5rem; padding: .35rem 1rem; font-size: .875rem; }
+.tamu-dlterms__copy[data-copied="true"] { background: var(--tamu-maroon); color: #fff; }
+
 /* Never remove the focus ring: this dialog is operable by keyboard alone. */
-.tamu-dlterms :focus-visible,
-.tamu-dlterms__open:focus-visible {
-  outline: 3px solid var(--tamu-maroon); outline-offset: 2px;
+.tamu-dlterms__dialog :is(a, button):focus-visible {
+  outline: 3px solid var(--tamu-maroon-light); outline-offset: 2px;
+}
+.tamu-dlterms__btn--primary:focus-visible { outline-color: var(--tamu-maroon); }
+
+.tamu-dlterms__sr {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
 /* The "terms" flag on the menu entries that open this dialog, so the
-   interruption is not a surprise. */
+   interruption is not a surprise. Screen readers get aria-haspopup. */
 .tamu-dlterms-flag {
-  font-family: var(--tamu-sans); font-size: .65rem; font-weight: 600;
+  font-family: var(--tamu-sans); font-size: .6875rem; font-weight: 600; font-style: normal;
   text-transform: uppercase; letter-spacing: .06em;
-  border: 1px solid var(--tamu-rule); border-radius: 3px;
-  padding: .05rem .3rem; margin-left: .4rem; color: var(--tamu-muted); vertical-align: middle;
+  border: 1px solid #a7a7a7; padding: .05rem .3rem; margin-left: .4rem;
+  color: #5b6670; vertical-align: middle;
 }
 
-@media (max-width: 480px) {
-  .tamu-dlterms__dialog { width: calc(100vw - 1rem); margin: .5rem auto; }
-  .tamu-dlterms__head { padding: 1rem 1rem .5rem; }
-  .tamu-dlterms__body { padding: 0 1rem; }
-  .tamu-dlterms__foot { padding: .75rem 1rem 1rem; flex-direction: column-reverse; }
-  .tamu-dlterms__btn { width: 100%; }
-  .tamu-dlterms__credit { flex-direction: column; align-items: flex-start; }
-  .tamu-dlterms__title { font-size: 1.3rem; }
+/* Phones: the dialog fills the screen and the buttons stack, Download on top. */
+@media (max-width: 575.98px) {
+  .tamu-dlterms__dialog { width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0; }
+  .tamu-dlterms__head { padding: 1rem 1rem .75rem; }
+  .tamu-dlterms__body { padding: 1rem 1rem .25rem; }
+  .tamu-dlterms__foot { padding: .75rem 1rem; flex-direction: column-reverse; align-items: stretch; }
+  .tamu-dlterms__foot > .tamu-dlterms__btn { width: 100%; }
+  .tamu-dlterms__dialog .tamu-dlterms__title { font-size: 1.25rem; }
+  .tamu-dlterms__terms { flex-direction: column; gap: .75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tamu-dlterms__option, .tamu-dlterms__btn { transition: none; }
 }
 </style>
 
@@ -1615,23 +1691,27 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
   var root = document.getElementById('tamu-dlterms');
   if (!root) { return; }
 
-  var dialog  = root.querySelector('.tamu-dlterms__dialog');
+  var dialog  = document.getElementById('tamu-dlterms-dialog');
+  var title   = document.getElementById('tamu-dlterms-title');
   var goLink  = document.getElementById('tamu-dlterms-go');
   var goLabel = document.getElementById('tamu-dlterms-golabel');
   var formatSet = document.getElementById('tamu-dlterms-format');
   var origFmt = document.getElementById('tamu-dlterms-origfmt');
   var copyBtn = document.getElementById('tamu-dlterms-copy');
+  var copyStatus = document.getElementById('tamu-dlterms-copystatus');
   var creditEl = document.getElementById('tamu-dlterms-credit');
   var lastTrigger = null;
 
-  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  // Without <dialog> support (very old browsers) the menu links stay plain
+  // downloads: no notice, but nothing breaks.
+  if (!dialog || typeof dialog.showModal !== 'function') { return; }
 
-  function focusable() {
-    return Array.prototype.filter.call(
-      dialog.querySelectorAll(FOCUSABLE),
-      function (el) { return el.offsetWidth > 0 || el.offsetHeight > 0 || el === document.activeElement; }
-    );
-  }
+  // The menu entries open a dialog rather than navigating; say so.
+  Array.prototype.forEach.call(document.querySelectorAll('.tamu-dlterms-open'), function (el) {
+    el.setAttribute('aria-haspopup', 'dialog');
+    var flag = el.querySelector('.tamu-dlterms-flag');
+    if (flag) { flag.setAttribute('aria-hidden', 'true'); }
+  });
 
   // Keeps the footer button describing exactly what pressing it will fetch.
   function syncSelection(uuid) {
@@ -1674,16 +1754,23 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
   function open(trigger, uuid) {
     lastTrigger = trigger || null;
     syncSelection(uuid);
-    root.setAttribute('data-open', 'true');
-    // Body scroll is locked so the dialog stays usable with the page scrolled.
+    if (!dialog.open) { dialog.showModal(); }
+    // Body scroll is locked so the page behind does not move under the dialog.
     document.body.style.overflow = 'hidden';
-    var first = focusable()[0];
-    if (first) { first.focus(); } else { dialog.focus(); }
+    // Start at the title, so the dialog is read from the top; Tab then goes
+    // to the first control.
+    if (title) { title.focus(); }
   }
 
   function close() {
-    root.setAttribute('data-open', 'false');
+    if (dialog.open) { dialog.close(); }
+  }
+
+  // Every way out (Cancel, the close button, Esc, the backdrop, Download)
+  // ends here.
+  dialog.addEventListener('close', function () {
     document.body.style.overflow = '';
+    if (copyStatus) { copyStatus.textContent = ''; }
     // Focus goes back to where it came from, not to the top of the page. The
     // trigger lives in a Bootstrap dropdown that has since closed, though, and
     // focusing a display:none element silently drops focus onto the body -- so
@@ -1696,24 +1783,27 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
     }
     if (target && typeof target.focus === 'function') { target.focus(); }
     lastTrigger = null;
-  }
-
-  function isOpen() { return root.getAttribute('data-open') === 'true'; }
+  });
 
   document.addEventListener('click', function (e) {
     var trigger = e.target.closest ? e.target.closest('.tamu-dlterms-open') : null;
     if (trigger) {
       e.preventDefault();
       open(trigger, trigger.getAttribute('data-tamu-dl-uuid'));
-      return;
     }
-    if (isOpen() && e.target.closest && e.target.closest('[data-tamu-dlterms-dismiss]')) {
+  });
+
+  dialog.addEventListener('click', function (e) {
+    // A click on the dialog element itself, not on anything in it, is a click
+    // on the backdrop around it.
+    if (e.target === dialog) { close(); return; }
+    if (e.target.closest && e.target.closest('[data-tamu-dlterms-dismiss]')) {
       e.preventDefault();
       close();
     }
   });
 
-  root.addEventListener('change', function (e) {
+  dialog.addEventListener('change', function (e) {
     if (e.target && e.target.name === 'tamu-dlterms-file') { syncSelection(e.target.value); }
     if (e.target && e.target.name === 'tamu-dlterms-variant') { syncSelection(null); }
   });
@@ -1731,53 +1821,43 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
       var done = function () {
         copyBtn.setAttribute('data-copied', 'true');
         if (label) { label.textContent = 'Copied'; }
+        if (copyStatus) { copyStatus.textContent = 'Credit line copied.'; }
         window.setTimeout(function () {
           copyBtn.setAttribute('data-copied', 'false');
           if (label) { label.textContent = 'Copy'; }
         }, 2000);
       };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () {});
-      } else {
-        // execCommand is deprecated but is the only route on http:// origins.
+      // Browsers can refuse clipboard access (permissions, http://, an
+      // unfocused window). Then try the older copy command, and if that is
+      // refused too, select the credit line so Ctrl+C copies it, and say so.
+      var fallback = function () {
+        var ok = false;
         var ta = document.createElement('textarea');
         ta.value = text;
         ta.setAttribute('readonly', '');
         ta.style.position = 'absolute';
         ta.style.left = '-9999px';
-        document.body.appendChild(ta);
+        dialog.appendChild(ta);
         ta.select();
-        try { document.execCommand('copy'); done(); } catch (err) { /* nothing useful to do */ }
-        document.body.removeChild(ta);
+        try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+        dialog.removeChild(ta);
+        if (ok) { done(); return; }
+        var range = document.createRange();
+        range.selectNodeContents(creditEl);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        if (copyStatus) {
+          copyStatus.textContent = 'Copying was blocked by the browser. The credit line is selected: press Ctrl+C, or Command+C on a Mac, to copy it.';
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else {
+        fallback();
       }
     });
   }
-
-  document.addEventListener('keydown', function (e) {
-    if (!isOpen()) { return; }
-    if (e.key === 'Escape' || e.key === 'Esc') {
-      e.preventDefault();
-      close();
-      return;
-    }
-    if (e.key !== 'Tab') { return; }
-    // Trap: Tab and Shift+Tab wrap inside the dialog rather than walking out
-    // into the page behind it.
-    var items = focusable();
-    if (!items.length) { return; }
-    var first = items[0];
-    var last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    } else if (!dialog.contains(document.activeElement)) {
-      e.preventDefault();
-      first.focus();
-    }
-  });
 })();
 </script>
 {% endif %}
