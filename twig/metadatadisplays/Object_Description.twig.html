@@ -1084,7 +1084,7 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 <dd><ul>
   {% if data.index is iterable %}
     {% for item in data.index %}
-      <li>{% if item.general is defined and class_item.general|length > 0 %}[{{ item.general }}] {% endif %}{{ item.specific }}</li>
+      <li>{% if item.general is defined and item.general|length > 0 %}[{{ item.general }}] {% endif %}{{ item.specific }}</li>
     {% endfor %}
   {% else %}
     <li>{{ data.index }}</li>
