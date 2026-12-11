@@ -217,6 +217,15 @@
     <form>{{ data.medium }}</form>
 {% endif %}
 {% endif %}
+{% if data.page_dimension %}
+{% if data.page_dimension is iterable %}
+	{% for page_dimension in data.page_dimension %}
+        <extent>{{ page_dimension }}</extent>
+    {% endfor %}
+    {% else %}
+    <extent>{{ data.page_dimension }}</extent>
+{% endif %}
+{% endif %}
 </physicalDescription>
 
 {# Identifier #}
@@ -247,6 +256,24 @@
   {% for genre in data.genre_form_linked_data %}
     <genre valueURI="{{ genre.uri }}">{{ genre.value }}</genre>
   {% endfor %}
+{% endif %}
+{% endif %}
+{% if data.illustration_type %}
+{% if data.illustration_type is iterable %}
+  {% for illustration_type in data.illustration_type %}
+    <genre>{{ illustration_type }}</genre>
+  {% endfor %}
+  {% else %}
+  <genre>{{ data.illustration_type }}</genre>
+{% endif %}
+{% endif %}
+{% if data.technique %}
+{% if data.technique is iterable %}
+  {% for technique in data.technique %}
+    <genre>{{ technique }}</genre>
+  {% endfor %}
+  {% else %}
+  <genre>{{ data.technique }}</genre>
 {% endif %}
 {% endif %}
 
@@ -346,6 +373,19 @@
         <shelfLocator>{{ data.physical_location }}</shelfLocator>
       </copyInformation>
     </holdingSimple>
+  </location>
+{% endif %}
+{% endif %}
+{% if data.library %}
+{% if data.library is iterable %}
+{% for library in data.library %}
+  <location>
+    <physicalLocation>{{ library }}</physicalLocation>
+  </location>
+  {% endfor %}
+   {% else %}
+  <location>
+    <physicalLocation>{{ data.library }}</physicalLocation>
   </location>
 {% endif %}
 {% endif %}
@@ -475,6 +515,24 @@
   <note>{{ data.description }}</note>
 {% endif %}
 {% endif %}
+{% if data.commentary %}
+{% if data.commentary is iterable %}
+  {% for commentary in data.commentary %}
+    <note>{{ commentary }}</note>
+  {% endfor %}
+  {% else %}
+  <note>{{ data.commentary }}</note>
+{% endif %}
+{% endif %}
+{% if data.illustration %}
+{% if data.illustration is iterable %}
+  {% for illustration in data.illustration %}
+    <note>{{ illustration }}</note>
+  {% endfor %}
+  {% else %}
+  <note>{{ data.illustration }}</note>
+{% endif %}
+{% endif %}
 
 {# Related Item #}
 {% if data.collecting_area %}
@@ -537,6 +595,16 @@
     <titleInfo><title>{{ data.physical_collection }}</title></titleInfo>
   </relatedItem>
 {% endif %}
+{% endif %}
+{% for reference in data.reference %}
+ <relatedItem type="host">
+    <titleInfo><title>{{ reference }}</title></titleInfo>
+  </relatedItem>
+  {% endfor %}
+  {% else %}
+  <relatedItem type="host">
+    <titleInfo><title>{{ data.reference }}</title></titleInfo>
+  </relatedItem>
 {% endif %}
 {% if data.related_record %}
 {% if data.related_record is iterable %}

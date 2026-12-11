@@ -145,6 +145,15 @@ Simple Dublin Core XML --Contributor, Coverage, and Format elements unmapped #}
      		<dc:format>{{ data.extent }}</dc:format>
      {% endif %} 
 {% endif %}
+{% if data.page_dimension|length > 0 %}
+     {% if data.page_dimension is iterable %}
+     	{% for page_dimension in data.page_dimension %}
+       		<dc:format>{{ page_dimension }}</dc:format>
+     	{% endfor %}
+     {% else %}
+     		<dc:format>{{ data.page_dimension }}</dc:format>
+     {% endif %} 
+{% endif %}
 {% if data.format|length > 0 %} 
   <dc:format>{{ data.format }}</dc:format>
 {% endif %}
@@ -204,6 +213,24 @@ Simple Dublin Core XML --Contributor, Coverage, and Format elements unmapped #}
      {% else %}
      		<dc:description>{{ data.note }}</dc:description>
      {% endif %} 
+{% endif %}
+{% if data.commentary|length > 0 %}
+	{% if data.commentary is iterable %}
+		{% for commentary in data.commentary %}
+			<dc:description>{{ commentary|escape('html_attr') }}</dc:description>
+		{% endfor %}
+     {% else %}
+	<dc:description>{{ data.commentary|escape('html_attr') }}</dc:description>
+	{% endif %} 
+{% endif %}
+{% if data.illustration|length > 0 %}
+	{% if data.illustration is iterable %}
+		{% for illustration in data.illustration %}
+			<dc:description>{{ illustration|escape('html_attr') }}</dc:description>
+		{% endfor %}
+     {% else %}
+	<dc:description>{{ data.illustration|escape('html_attr') }}</dc:description>
+	{% endif %} 
 {% endif %}
 {% if data.physical_location|length > 0 %}
      {% if data.physical_location is iterable %}
@@ -320,6 +347,24 @@ Simple Dublin Core XML --Contributor, Coverage, and Format elements unmapped #}
   {% endfor %}
 {% endif %}
 {% endif %}
+{% if data.illustration_type|length > 0 %}
+     {% if data.illustration_type is iterable %}
+     	{% for illustration_type in data.illustration_type %}
+       		<dc:type>{{ illustration_type }}</dc:type>
+     	{% endfor %}
+     {% else %}
+     		<dc:type>{{ data.illustration_type }}</dc:type>
+     {% endif %} 
+{% endif %}
+{% if data.technique|length > 0 %}
+     {% if data.technique is iterable %}
+     	{% for technique in data.technique %}
+       		<dc:type>{{ technique }}</dc:type>
+     	{% endfor %}
+     {% else %}
+     		<dc:type>{{ data.technique }}</dc:type>
+     {% endif %} 
+{% endif %}
 
 {# Identifier #}
 {% if data.identifier %}
@@ -405,6 +450,18 @@ Simple Dublin Core XML --Contributor, Coverage, and Format elements unmapped #}
   <dc:relation>{{ parentnode.title.value }}</dc:relation>
   {% endif %}
 {% endif %}
+
+{# Source #}
+{% if data.reference|length > 0 %}
+     {% if data.reference is iterable %}
+     	{% for reference in data.reference %}
+       		<dc:source>{{ reference }}</dc:source>
+     	{% endfor %}
+     {% else %}
+     		<dc:source>{{ data.reference }}</dc:source>
+     {% endif %} 
+{% endif %}
+
 {# Rights #}
 {% if data.rights|length > 0 %} 
   <dc:rights>{{ data.rights }}</dc:rights>

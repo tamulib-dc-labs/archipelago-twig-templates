@@ -671,6 +671,9 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 {# Description #}
   {{ _self.html_output('Description', data.description, true) }}
 
+{# Commentary #}
+  {{ _self.html_output('Commentary', data.commentary, true) }}
+
 {# Creators and Contributors (creator str, contributor str, agent objects) #}
 {% if data.creator|length > 0 or data.contributor|length > 0 or data.agent|length > 0 or data.agent_linked_data|length > 0 or data.creator_linked_data|length > 0 or data.contributor_linked_data|length > 0 %}
 <dt>Creators and Contributors</dt>
@@ -821,6 +824,7 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 {{ _self.html_output('Date Available Online', data.date_digital_creation) }}
 {{ _self.html_output('Date Built', data.date_built) }}
 {{ _self.html_output('Date Razed', data.date_razed) }}
+{{ _self.html_output('Date of Original', data.date_original) }}
 
 {# Language #}
 {{ _self.html_output('Language', data.language) }}
@@ -948,6 +952,8 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
     {% endfor %}
 </ul></dd>
 {% endif %}
+{{ _self.html_output('Illustration Type', data.illustration_type) }}
+{{ _self.html_output('Technique', data.technique) }}
 
 {# Content Type #}
 {{ _self.html_output('Content Type', data.content_type) }}
@@ -1000,7 +1006,11 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 {{ _self.html_output('Digital Origin', data.digital_origin) }}
 {{ _self.html_output('Medium', data.medium) }}
 {{ _self.html_output('Extent', data.extent) }}
+{{ _self.html_output('Page Dimensions', data.page_dimension) }}
+{{ _self.html_output('Image Dimensions', data.image_dimension) }}
 {{ _self.html_output('Mime Type', data.mimetype) }}
+{{ _self.html_output('Size', data.size) }}
+{{ _self.html_output('Color', data.color) }}
 
 {# Publishers #}
 {{ _self.html_output('Digital Publisher', data.digital_publisher) }}
@@ -1062,18 +1072,38 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 {% endif %}
 {{ _self.html_output('Related Record', data.related_record) }}
 {{ _self.html_output('Related Resource', data.related_resource) }}
+{{ _self.html_output('Reference', data.reference) }}
 {{ _self.html_output('Original Publication', data.original_publication) }}
+{{ _self.html_output('Volume', data.volume) }}
+{{ _self.html_output('Part', data.part) }}
+{{ _self.html_output('Chapter', data.chapter) }}
+{{ _self.html_output('Page Number', data.page_number) }}
+{{ _self.html_output('Illustration Number', data.illustration_number) }}
+{% if data.index|length > 0 %}
+<dt>Index</dt>
+<dd><ul>
+  {% if data.index is iterable %}
+    {% for item in data.index %}
+      <li>{% if item.general is defined and item.general|length > 0 %}[{{ item.general }}] {% endif %}{{ item.specific }}</li>
+    {% endfor %}
+  {% else %}
+    <li>{{ data.index }}</li>
+  {% endif %}
+</ul></dd>
+{% endif %}
 
 {# Notes and contents #}
 {{ _self.html_output('Note', data.note) }}
 {{ _self.html_output('Table of Contents', data.table_of_contents) }}
 {{ _self.html_output('Attribution', data.attribution) }}
+{{ _self.html_output('Illustration', data.illustration) }}
 
 {# Audience, provenance, sponsorship #}
 {{ _self.html_output('Audience', data.audience) }}
 {{ _self.html_output('Sponsorship', data.sponsorship) }}
 {{ _self.html_output('Provenance', data.provenance) }}
 {{ _self.html_output('Local Department', data.local_department) }}
+{{ _self.html_output('Library', data.library) }}
 
 {# Map-specific fields #}
 {{ _self.html_output('Coordinates', data.coordinates) }}

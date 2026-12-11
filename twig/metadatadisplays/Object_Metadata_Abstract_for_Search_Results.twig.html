@@ -80,6 +80,9 @@ Updated 31/10/2023 for 1.3.0
 {%- if not abstract and data.description|length > 0 -%}
   {%- set abstract = data.description is iterable ? data.description|first : data.description -%}
 {%- endif -%}
+{%- if not abstract and not data.description|length > 0 -%}
+  {%- set abstract = data.commentary is iterable ? data.commentary|first : data.commentary -%}
+{%- endif -%}
 {%- set abstract = abstract|default('')|trim -%}
 {%- set abstract_cut = abstract|length > abstract_limit -%}
 {%- if abstract_cut -%}
