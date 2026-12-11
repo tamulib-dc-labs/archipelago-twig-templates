@@ -570,24 +570,6 @@
 {% endif %}
 {% endif %}
 
-{% if data.index %}
-{% if data.index is iterable %}
-{% for item in data.index %}
-    <relatedItem type="host">
-      <titleInfo>
-        <title>{{ item }}</title>
-      </titleInfo>
-    </relatedItem>
-  {% endfor %}
-  {% else %}
-  <relatedItem type="host">
-      <titleInfo>
-        <title>{{ data.index }}</title>
-      </titleInfo>
-    </relatedItem>
-{% endif %}
-{% endif %}
-
 {% if data.original_publication %}
 {% if data.original_publication is iterable %}
   {% for item in data.original_publication %}
