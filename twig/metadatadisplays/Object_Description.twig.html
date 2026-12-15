@@ -1164,12 +1164,28 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
       <h4 class="clover-browse">Handwritten Text Transcription & Reasoning:</h4>
       <p>This item was transcribed using AI and may contain errors. To provide transparency, the reasoning captured for each
         transcription is included below.</p>
-    <div class="clover-twig-scroll"
-         data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest/default.jsonld"
+      {% if data.type == 'Collection' %}
+      <div class="clover-twig-scroll"
+         data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest3collection/default.jsonld"
          data-figure-display="image-viewer"
          data-figure-aspect-ratio="0.6667"
          data-scroll-offset="0">
-    </div>
+      </div>
+      {% elseif is_collection_bundle %}
+      <div class="clover-twig-scroll"
+          data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest3cws_multiple/default.jsonld"
+          data-figure-display="image-viewer"
+          data-figure-aspect-ratio="0.6667"
+          data-scroll-offset="0">
+      </div>
+      {% else %}
+      <div class="clover-twig-scroll"
+          data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest/default.jsonld"
+          data-figure-display="image-viewer"
+          data-figure-aspect-ratio="0.6667"
+          data-scroll-offset="0">
+      </div>
+    {% endif %}
 </div>
 {% endif %}
 
