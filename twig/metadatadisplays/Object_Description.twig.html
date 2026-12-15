@@ -368,8 +368,8 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 
 {# -- Remix or Share / IIIF Manifest URL (bundle- and type-aware) -- #}
 {# A Book (or any type) can live in either bundle: digital_object is a single manifest,
-   digital_object_collection is a series of children. Bundle decides for Book; the
-   Collection and CreativeWorkSeries types always map to their own manifest routes. #}
+   digital_object_collection is a series of children. Bundle decides for Book and Manuscript; the
+   Collection, CreativeWorkSeries, Album, Box_Folder, Journal, and DQI_Edition types always map to their own manifest routes. #}
 {% set is_collection_bundle = node.type.target_id == 'digital_object_collection' %}
 {% if data.type == 'Collection' %}
   {% set iiif_manifest_route = 'iiifmanifest3collection' %}
