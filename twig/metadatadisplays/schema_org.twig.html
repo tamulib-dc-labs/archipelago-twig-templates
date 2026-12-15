@@ -1,59 +1,423 @@
-{% apply spaceless %}
+{# schema.org JSON-LD for TAMU digital objects and collections.
+
+Maps the fields in archipelago-metadata-mappings/mappings/main.yml to schema.org.
+
+How it works
+  1. Every field is normalised to a list of {name, uri, role, authority}, so a
+     value may be a string, a number, an object, or an array of either.
+  2. The document is built as a Twig hash, empty values are dropped, and the
+     whole hash goes through json_encode ONCE at the end. Do not hand-write JSON
+     here: that is what makes missing fields safe (no nulls or trailing commas).
+
+Field map
+  label                                  name
+  title_alternative                      alternateName
+  abstract, description                  description
+  type (+ genre_form for Image)          @type
+  identifier                             identifier
+  creator*, agent* with a creator role   creator
+  contributor*, other agent*             contributor
+  date_created / date_issued             dateCreated / datePublished
+  original_publisher, digital_publisher  publisher
+  subject*                               about
+  genre_form*                            genre
+  geographic_subject*, geojson_feature   spatialCoverage
+  temporal_subject*                      temporalCoverage
+  place_of_origin                        locationCreated
+  language                               inLanguage
+  extent / medium                        materialExtent / material
+  rights (or inherited from a parent)    license
+  access_rights / attribution            conditionsOfAccess / creditText
+  ispartof, ismemberof,
+  physical_collection,
+  original_publication                   isPartOf
+  collecting_area (or inherited)         holdingArchive
+  physical_location                      itemLocation
+  sequence_id                            position
+  (* = also reads the _linked_data variant, which wins over a plain duplicate)
+#}
+
+{# -- Configuration ------------------------------------------------------- #}
+
+{# ADO type to schema.org type. Anything not listed becomes CreativeWork.
+   Image is handled separately below. #}
+{% set type_map = {
+  '3DModel': '3DModel',
+  'Album': 'Collection',
+  'Article': 'Article',
+  'AudioObject': 'AudioObject',
+  'Book': 'Book',
+  'Box_Folder': 'Collection',
+  'Collection': 'Collection',
+  'Conversation': 'Conversation',
+  'CreativeWorkSeries': 'CreativeWorkSeries',
+  'DQI_Edition': 'Book',
+  'Dataset': 'Dataset',
+  'DigitalDocument': 'DigitalDocument',
+  'Document': 'DigitalDocument',
+  'Journal': 'Periodical',
+  'Manuscript': 'Manuscript',
+  'Map': 'Map',
+  'Movie': 'Movie',
+  'MusicRecording': 'MusicRecording',
+  'Newspaper': 'Newspaper',
+  'NewspaperIssue': 'PublicationIssue',
+  'Painting': 'Painting',
+  'Periodical': 'Periodical',
+  'Photograph': 'Photograph',
+  'Podcast': 'PodcastSeries',
+  'PodcastEpisode': 'PodcastEpisode',
+  'Poster': 'Poster',
+  'PublicationIssue': 'PublicationIssue',
+  'Sculpture': 'Sculpture',
+  'ShortStory': 'ShortStory',
+  'StreamingVideo': 'VideoObject',
+  'Thesis': 'Thesis',
+  'VideoObject': 'VideoObject',
+  'VisualArtwork': 'VisualArtwork',
+  'WebPage': 'WebPage'
+} %}
+
+{# collecting_area to holding archive. Areas not listed, including "Other",
+   produce no holdingArchive rather than a guess. #}
+{% set cushing = 'Cushing Memorial Library & Archives, Texas A&M University Libraries' %}
+{% set archive_map = {
+  'Al Lowman Printing Arts Collection and Research Archive': cushing,
+  'Chapman Texas Collection': cushing,
+  'Childrens Collection': cushing,
+  "Cushing Library. Children's Collection": cushing,
+  'Colonial Mexican Collection': cushing,
+  'Human Experience Collection': cushing,
+  'Literature Collections': cushing,
+  'Map Collection': cushing,
+  'Military Collection': cushing,
+  'Science Fiction & Fantasy Collection': cushing,
+  'University Archives': cushing
+} %}
+
+{# The profile stores ISO 639-2 codes; inLanguage wants BCP 47, which uses the
+   two letter code where there is one. Unlisted codes pass through. #}
+{% set language_map = {
+  'eng': 'en', 'spa': 'es', 'fre': 'fr', 'fra': 'fr', 'ger': 'de', 'deu': 'de',
+  'lat': 'la', 'ita': 'it', 'por': 'pt', 'dut': 'nl', 'nld': 'nl', 'rus': 'ru',
+  'chi': 'zh', 'zho': 'zh', 'jpn': 'ja', 'kor': 'ko', 'ara': 'ar', 'heb': 'he',
+  'pol': 'pl', 'cze': 'cs', 'ces': 'cs', 'swe': 'sv', 'dan': 'da', 'gre': 'el',
+  'ell': 'el', 'vie': 'vi', 'hin': 'hi'
+} %}
+
+{% set creator_roles = ['architect', 'artist', 'author', 'cartographer', 'composer', 'creator', 'photographer'] %}
+{% set libraries_name = 'Texas A&M University Libraries' %}
+
+{# Output name: the profile fields it reads, linked data first. #}
+{% set sources = {
+  'abstract': ['abstract', 'description'],
+  'access': ['access_rights'],
+  'agent': ['agent_linked_data', 'agent'],
+  'alternate': ['title_alternative'],
+  'area': ['collecting_area'],
+  'attribution': ['attribution'],
+  'contributor': ['contributor_linked_data', 'contributor'],
+  'creator': ['creator_linked_data', 'creator'],
+  'date_created': ['date_created'],
+  'date_issued': ['date_issued'],
+  'digital_publisher': ['digital_publisher'],
+  'extent': ['extent'],
+  'genre': ['genre_form_linked_data', 'genre_form'],
+  'geographic': ['geographic_subject_linked_data', 'geographic_subject'],
+  'identifier': ['identifier'],
+  'label': ['label'],
+  'language': ['language'],
+  'location': ['physical_location'],
+  'medium': ['medium'],
+  'origin': ['place_of_origin'],
+  'original_publication': ['original_publication'],
+  'original_publisher': ['original_publisher'],
+  'physical_collection': ['physical_collection'],
+  'rights': ['rights'],
+  'subject': ['subject_linked_data', 'subject'],
+  'temporal': ['temporal_subject_linked_data', 'temporal_subject']
+} %}
+
+{# -- Normalise fields ---------------------------------------------------- #}
+
+{% set f = {} %}
+{% for target, keys in sources %}
+  {% set values = [] %}
+  {% set seen = [] %}
+  {% for key in keys %}
+    {% set raw = data[key]|default([]) %}
+    {% set raw = raw is iterable ? (raw.value is defined ? [raw] : raw) : [raw] %}
+    {% for item in raw %}
+      {% set name = item is iterable ? item.value|default('') : item %}
+      {% set name = name is iterable ? '' : name ~ '' %}
+      {# Some abstracts hold HTML. #}
+      {% if name matches '/<\\/?[a-zA-Z]/' %}
+        {% set name = name|striptags|replace({'&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&'}) %}
+      {% endif %}
+      {% set name = name|trim %}
+      {# A few records hold linked data as an unparsed JSON string. Skip it. #}
+      {% if name starts with '[{"' or name starts with '{"' %}{% set name = '' %}{% endif %}
+      {% set authority = item is iterable ? item.authority|default('') : '' %}
+      {% set role = item is iterable ? item.role|default('') : '' %}
+      {% set role = role is iterable ? role|first : role %}
+      {% set uri = item is iterable ? item.uri|default('') : '' %}
+      {% set fingerprint = (name ~ '|' ~ authority)|lower %}
+      {# A linked genre carries an authority its plain twin lacks, so only let
+         authority tell two values apart for identifiers. #}
+      {% if target != 'identifier' %}{% set fingerprint = name|lower %}{% endif %}
+      {% if name is not empty and fingerprint not in seen %}
+        {% set seen = seen|merge([fingerprint]) %}
+        {% set values = values|merge([{
+          'name': name,
+          'uri': uri starts with 'http' ? uri : '',
+          'role': role|lower|trim,
+          'authority': authority
+        }]) %}
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+  {% set f = f|merge({(target): values}) %}
+{% endfor %}
+
+{# -- URL ----------------------------------------------------------------- #}
+
 {% if node.id %}
-	{% set nodeurl = url('entity.node.canonical', {'node': node.id}, {'absolute': true}) %}
+  {% set nodeurl = url('entity.node.canonical', {'node': node.id}, {'absolute': true})|render ~ '' %}
 {% else %}
-	{% set nodeurl = currenturl %}
-{% endif%}
-{% set len = language.getId() ? language.getId() : "en" %}
-{% set keywords = [] %}  
-{% for subjects in attribute(data, 'subject_loc') %}
-	{% set keywords = keywords|merge([subjects.label|json_encode|raw]) %}  
+  {% set nodeurl = currenturl|render ~ '' %}
+{% endif %}
+
+{# -- Type ---------------------------------------------------------------- #}
+
+{% set ado_type = data.type is iterable ? data.type|first : data.type %}
+{% set schema_type = type_map[ado_type]|default('CreativeWork') %}
+{% if ado_type == 'Image' %}
+  {# Image covers photographs, decorated papers, prints and more. Only call it a
+     Photograph when the genre says so. #}
+  {% for genre in f.genre %}
+    {% if genre.name|lower matches '/photograph|negative/' %}
+      {% set schema_type = 'Photograph' %}
+    {% endif %}
+  {% endfor %}
+{% endif %}
+
+{# -- Parents ------------------------------------------------------------- #}
+
+{# Direct parents become isPartOf. Further ancestors are read only to inherit
+   collecting_area and rights, e.g. page to book to collection. Unpublished
+   parents are ignored so their titles are not exposed. #}
+{% set is_part_of = [] %}
+{% set areas = f.area|map(v => v.name) %}
+{% set rights = f.rights|map(v => v.name)|first|default('') %}
+{% set frontier = [] %}
+{% for key in ['ispartof', 'ismemberof'] %}
+  {% set ids = data[key]|default([]) %}
+  {% set frontier = frontier|merge(ids is iterable ? ids : [ids]) %}
 {% endfor %}
-{% for subjects in attribute(data, 'subject_wikidata') %}
-	{% set keywords = keywords|merge([subjects.label|json_encode|raw]) %}  
+{% for depth in 1..3 %}
+  {% set next = [] %}
+  {% if depth == 1 or areas is empty or rights is empty %}
+    {% for id in frontier %}
+      {% set parent = id ? bamboo_load_entity('node', id) : null %}
+      {% if parent and parent.isPublished() %}
+        {% set parent_data = parent.field_descriptive_metadata.value|default('{}')|sbf_json_decode %}
+        {% if depth == 1 %}
+          {% set parent_type = parent_data.type|default('Collection') %}
+          {% set is_part_of = is_part_of|merge([{
+            '@type': type_map[parent_type]|default('CreativeWork'),
+            'name': parent.label(),
+            'url': url('entity.node.canonical', {'node': parent.id}, {'absolute': true})|render ~ ''
+          }]) %}
+        {% endif %}
+        {% if areas is empty and parent_data.collecting_area|default('') is not empty %}
+          {% set areas = parent_data.collecting_area is iterable ? parent_data.collecting_area : [parent_data.collecting_area] %}
+        {% endif %}
+        {% if rights is empty and parent_data.rights|default('') is not empty %}
+          {% set rights = parent_data.rights is iterable ? parent_data.rights|first : parent_data.rights %}
+        {% endif %}
+        {% for key in ['ispartof', 'ismemberof'] %}
+          {% set ids = parent_data[key]|default([]) %}
+          {% set next = next|merge(ids is iterable ? ids : [ids]) %}
+        {% endfor %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% set frontier = next %}
 {% endfor %}
-{
-  "@context": "http://schema.org",
-  "@type": "{{ data.type }}",
-  "@id": "{{ nodeurl }}",
-  "identifier": [
-{% if data.local_identifier %}
-    {
-      "@type": "PropertyValue",
-      "propertyID": "Local",
-      "value": "{{ data.local_identifier }}"
-    },
-{% endif%}
-    {
-      "@type": "PropertyValue",
-      "propertyID": "URL",
-      "value": "{{ nodeurl }}"
-    }
-  ],
-  "url": "{{ nodeurl }}",
-  "additionalType": {{ data.subject_wikidata[0].label|trim|json_encode|raw }},
-  "name": {{ data.label|json_encode|raw }},
-{%- for agent in attribute(data, 'edm_agent') -%}
-  {%- if agent.role_label|trim|lower in ['creator','author','photographer','maker','artist'] -%}  
-  "author": {
-    "name": {{ agent.name_label|json_encode|raw }},
-    "identifier": [{
-      "@type": "PropertyValue",
-      "propertyID": "URL",
-      "value": "{{ agent.name_uri }}"
-      }],
-    "@type": "Person"
-  },
+{% for item in f.physical_collection %}
+  {% set is_part_of = is_part_of|merge([{'@type': 'Collection', 'name': item.name}]) %}
+{% endfor %}
+{% for item in f.original_publication %}
+  {% set is_part_of = is_part_of|merge([{'@type': 'CreativeWork', 'name': item.name}]) %}
+{% endfor %}
+
+{# -- Holding archive ----------------------------------------------------- #}
+
+{% set holding_archive = '' %}
+{% for area in areas %}
+  {% if holding_archive is empty %}
+    {% set holding_archive = archive_map[area]|default('') %}
   {% endif %}
 {% endfor %}
-  "description": {{ data.description|json_encode|raw }},
-  "keywords": "{{ keywords|join(', ') }}",
-  "inLanguage": "{{ len }}",
-  "datePublished": "{{ node.getChangedTime|date("F jS \\a\\t g:ia") }}",
-  "schemaVersion": "http://schema.org/version/6.0/",
-  "publisher": {
-    "@type": "Organization",
-    "name": "Archipelago Playground Instance"
-  }
-}
-{% endapply %}
+{# holdingArchive and itemLocation belong to ArchiveComponent, so add that type
+   only when there is an archive to name. #}
+{% set is_archival = holding_archive is not empty %}
+
+{# -- Dates --------------------------------------------------------------- #}
+
+{# Both are EDTF. Qualifiers are dropped and unspecified months or days are
+   trimmed (1535? to 1535, 1650-XX-XX to 1650). Ranges and open intervals
+   (1906/2019, ../1971) are left out: schema.org has no range for these
+   properties, and picking one end would state a date the record does not. #}
+{% set dates = {} %}
+{% for target in ['date_created', 'date_issued'] %}
+  {% set date = f[target]|map(v => v.name)|first|default('') %}
+  {% set date = date|replace({'?': '', '~': '', '%': '', ' ': '', '-XX': ''}) %}
+  {% set dates = dates|merge({(target): date matches '/^\\d{4}(-\\d{2}){0,2}$/' ? date : ''}) %}
+{% endfor %}
+
+{# -- People and organisations -------------------------------------------- #}
+
+{# The profile does not say whether a name is a person or an organisation. Life
+   dates after a comma (Merian, Matthaeus, 1593-1650) mean a person; everything
+   else is left untyped instead of guessed. #}
+{% set creators = [] %}
+{% set contributors = [] %}
+{% for group in ['creator', 'contributor', 'agent'] %}
+  {% for item in f[group] %}
+    {% set entity = {'name': item.name} %}
+    {% if item.name matches '/,\\s+(approximately |active |born |ca\\. )?\\d{4}/' %}
+      {% set entity = {'@type': 'Person'}|merge(entity) %}
+    {% endif %}
+    {% if item.uri %}{% set entity = entity|merge({'sameAs': item.uri}) %}{% endif %}
+    {% if group == 'creator' or (group == 'agent' and item.role in creator_roles) %}
+      {% set creators = creators|merge([entity]) %}
+    {% else %}
+      {% set contributors = contributors|merge([entity]) %}
+    {% endif %}
+  {% endfor %}
+{% endfor %}
+
+{% set publishers = [] %}
+{% for item in f.original_publisher %}
+  {% set publishers = publishers|merge([{'@type': 'Organization', 'name': item.name}]) %}
+{% endfor %}
+{% for item in f.digital_publisher %}
+  {% set publishers = publishers|merge([{
+    '@type': 'Organization',
+    'name': item.name == 'Texas A & M University. Libraries' ? libraries_name : item.name
+  }]) %}
+{% endfor %}
+{% if f.digital_publisher is empty %}
+  {% set publishers = publishers|merge([{'@type': 'Organization', 'name': libraries_name}]) %}
+{% endif %}
+
+{# -- Subjects, places, identifiers, languages ---------------------------- #}
+
+{% set about = [] %}
+{% for item in f.subject %}
+  {% set about = about|merge([item.uri ? {'@type': 'Thing', 'name': item.name, 'sameAs': item.uri} : item.name]) %}
+{% endfor %}
+
+{% set places = [] %}
+{% for item in f.geographic %}
+  {% set place = {'@type': 'Place', 'name': item.name} %}
+  {% if item.uri %}{% set place = place|merge({'sameAs': item.uri}) %}{% endif %}
+  {% set places = places|merge([place]) %}
+{% endfor %}
+
+{# GeoJSON is longitude, latitude. schema.org is latitude, longitude. #}
+{% set geometry = data.geojson_feature.geometry|default({}) %}
+{% if geometry.type|default('') == 'Point' and geometry.coordinates|length >= 2 %}
+  {% set places = places|merge([{'@type': 'Place', 'geo': {
+    '@type': 'GeoCoordinates',
+    'latitude': geometry.coordinates[1],
+    'longitude': geometry.coordinates[0]
+  }}]) %}
+{% elseif geometry.type|default('') == 'Polygon' and geometry.coordinates[0]|default([]) is not empty %}
+  {% set lons = geometry.coordinates[0]|map(p => p[0]) %}
+  {% set lats = geometry.coordinates[0]|map(p => p[1]) %}
+  {% set places = places|merge([{'@type': 'Place', 'geo': {
+    '@type': 'GeoShape',
+    'box': min(lats) ~ ' ' ~ min(lons) ~ ' ' ~ max(lats) ~ ' ' ~ max(lons)
+  }}]) %}
+{% endif %}
+
+{% set identifiers = [] %}
+{% for item in f.identifier %}
+  {% set identifier = {'@type': 'PropertyValue', 'value': item.name} %}
+  {% if item.authority %}{% set identifier = identifier|merge({'propertyID': item.authority}) %}{% endif %}
+  {% set identifiers = identifiers|merge([identifier]) %}
+{% endfor %}
+
+{% set languages = [] %}
+{% for item in f.language %}
+  {% set languages = languages|merge([language_map[item.name|lower]|default(item.name)]) %}
+{% endfor %}
+
+{# -- Thumbnail ----------------------------------------------------------- #}
+
+{% set thumbnail = '' %}
+{% if iiif_server %}
+  {% if data['as:image']|default([]) is not empty %}
+    {% set file = data['as:image']|first %}
+    {% set thumbnail = iiif_server ~ '/' ~ file.url|replace({'s3://': '', 'private://': ''})|url_encode ~ '/full/400,/0/default.jpg' %}
+  {% else %}
+    {% for file in data['as:document']|default([]) %}
+      {% if thumbnail is empty and file['dr:mimetype']|default('') == 'application/pdf' %}
+        {% set thumbnail = iiif_server ~ '/' ~ file.url|replace({'s3://': '', 'private://': ''})|url_encode ~ ';1/full/400,/0/default.jpg' %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+{% endif %}
+
+{# -- Collection size ----------------------------------------------------- #}
+
+{# A count only. Listing every member as hasPart would put hundreds or thousands
+   of entries in the page head; members point back through isPartOf instead.
+   The query respects permissions, so unpublished members are not counted. #}
+{% set collection_size = null %}
+{% if schema_type == 'Collection' and node.id %}
+  {% set member_field = ado_type == 'Collection' ? 'nid_ref' : 'nid_ref_partof' %}
+  {% set members = sbf_search_api('default_solr_index', '', [], {(member_field): node.id}, []) %}
+  {% set collection_size = members.total|default(null) %}
+{% endif %}
+
+{# -- Document ------------------------------------------------------------ #}
+
+{% set doc = {
+  '@context': 'https://schema.org',
+  '@type': is_archival ? [schema_type, 'ArchiveComponent'] : schema_type,
+  '@id': nodeurl,
+  'url': nodeurl,
+  'name': f.label|map(v => v.name)|first|default(node.label()),
+  'alternateName': f.alternate|map(v => v.name),
+  'description': f.abstract|map(v => v.name)|join(' '),
+  'identifier': identifiers,
+  'creator': creators,
+  'contributor': contributors,
+  'dateCreated': dates.date_created,
+  'datePublished': dates.date_issued,
+  'publisher': publishers,
+  'genre': f.genre|map(v => v.name),
+  'about': about,
+  'spatialCoverage': places,
+  'temporalCoverage': f.temporal|map(v => v.name),
+  'locationCreated': f.origin|map(v => {'@type': 'Place', 'name': v.name}),
+  'inLanguage': languages,
+  'materialExtent': f.extent|map(v => v.name),
+  'material': f.medium|map(v => v.name),
+  'license': rights starts with 'http' ? rights : '',
+  'conditionsOfAccess': f.access|map(v => v.name)|join(' '),
+  'creditText': f.attribution|map(v => v.name)|join(' '),
+  'thumbnailUrl': thumbnail,
+  'isPartOf': is_part_of,
+  'position': data.sequence_id|default(''),
+  'collectionSize': collection_size,
+  'holdingArchive': is_archival ? {'@type': 'ArchiveOrganization', 'name': holding_archive} : '',
+  'itemLocation': is_archival ? f.location|map(v => v.name) : ''
+} %}
+
+{# 129 = JSON_HEX_TAG | JSON_PRETTY_PRINT. HEX_TAG escapes < and >, so a value
+   holding "</script>" cannot break out of the script element in the page head. #}
+{{ doc|filter(v => v is not empty)|json_encode(129)|raw }}
