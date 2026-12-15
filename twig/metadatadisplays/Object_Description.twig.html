@@ -378,13 +378,6 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 {% else %}
   {% set iiif_manifest_route = 'iiifmanifest' %}
 {% endif %}
-{% if data.type == 'CreativeWorkSeries' or is_collection_bundle %}
-  {% set iiif_manifest_route = 'iiifmanifest3cws_multiple' %}
-{% elseif data.type == 'Collection' %}
-  {% set iiif_manifest_route = 'iiifmanifest3collection' %}
-{% else %}
-  {% set iiif_manifest_route = 'iiifmanifest' %}
-{% endif %}
 {% set iiif_manifest_href = '/do/' ~ node.uuid.value ~ '/metadata/' ~ iiif_manifest_route ~ '/default.jsonld' %}
 
 {# Files that exist but cannot be offered here. A digital_object_collection keeps
