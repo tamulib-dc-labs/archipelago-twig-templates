@@ -80,6 +80,7 @@ if all is valid based on previously known state #}
     "projection": {{ data.projection|json_encode|raw }},
     "provenance": {{ data.provenance|json_encode|raw }},
     "related_record": {{ data.related_record|json_encode|raw }},
+    "related_resource": {{ data.related_resource|json_encode|raw }},
     "related_url": {{ data.related_url|json_encode|raw }},
     {# bare 1/null - do NOT use |json_encode|raw here like the keys around it. A quoted string is
        passed to IpUtils::checkIp4(), fails to parse, and embargoes the object for everyone including

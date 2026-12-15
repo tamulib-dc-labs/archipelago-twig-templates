@@ -368,13 +368,13 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
 
 {# -- Remix or Share / IIIF Manifest URL (bundle- and type-aware) -- #}
 {# A Book (or any type) can live in either bundle: digital_object is a single manifest,
-   digital_object_collection is a series of children. Bundle decides for Book; the
-   Collection and CreativeWorkSeries types always map to their own manifest routes. #}
+   digital_object_collection is a series of children. Bundle decides for Book and Manuscript; the
+   Collection, CreativeWorkSeries, Album, Box_Folder, Journal, and DQI_Edition types always map to their own manifest routes. #}
 {% set is_collection_bundle = node.type.target_id == 'digital_object_collection' %}
-{% if data.type == 'CreativeWorkSeries' or (data.type == 'Book' and is_collection_bundle) %}
-  {% set iiif_manifest_route = 'iiifmanifest3cws_multiple' %}
-{% elseif data.type == 'Collection' %}
+{% if data.type == 'Collection' %}
   {% set iiif_manifest_route = 'iiifmanifest3collection' %}
+{% elseif is_collection_bundle %}
+  {% set iiif_manifest_route = 'iiifmanifest3cws_multiple' %}
 {% else %}
   {% set iiif_manifest_route = 'iiifmanifest' %}
 {% endif %}
@@ -1187,12 +1187,28 @@ one macro for simple non-LoD elements; second for LoD elements with URI and labe
       <h4 class="clover-browse">Handwritten Text Transcription & Reasoning:</h4>
       <p>This item was transcribed using AI and may contain errors. To provide transparency, the reasoning captured for each
         transcription is included below.</p>
-    <div class="clover-twig-scroll"
-         data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest/default.jsonld"
+      {% if data.type == 'Collection' %}
+      <div class="clover-twig-scroll"
+         data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest3collection/default.jsonld"
          data-figure-display="image-viewer"
          data-figure-aspect-ratio="0.6667"
          data-scroll-offset="0">
-    </div>
+      </div>
+      {% elseif is_collection_bundle %}
+      <div class="clover-twig-scroll"
+          data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest3cws_multiple/default.jsonld"
+          data-figure-display="image-viewer"
+          data-figure-aspect-ratio="0.6667"
+          data-scroll-offset="0">
+      </div>
+      {% else %}
+      <div class="clover-twig-scroll"
+          data-iiif-manifest="/do/{{ node.uuid.value }}/metadata/iiifmanifest/default.jsonld"
+          data-figure-display="image-viewer"
+          data-figure-aspect-ratio="0.6667"
+          data-scroll-offset="0">
+      </div>
+    {% endif %}
 </div>
 {% endif %}
 
