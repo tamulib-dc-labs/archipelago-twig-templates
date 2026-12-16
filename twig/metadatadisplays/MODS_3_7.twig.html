@@ -184,7 +184,7 @@
 {% endfor %}
 {% else %}
 <originInfo eventType="publication">
-	<publisher>{{ data.publisher }}</publisher>
+	<publisher>{{ data.original_publisher }}</publisher>
 </originInfo>
 {% endif %}
 {% endif %}
@@ -596,6 +596,8 @@
   </relatedItem>
 {% endif %}
 {% endif %}
+{% if data.reference %}
+{% if data.reference is iterable %}
 {% for reference in data.reference %}
  <relatedItem type="host">
     <titleInfo><title>{{ reference }}</title></titleInfo>
