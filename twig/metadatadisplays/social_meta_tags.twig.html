@@ -1,0 +1,208 @@
+{# Meta description, Open Graph and Twitter card tags for TAMU digital objects
+and collections.
+
+Uses the fields in archipelago-metadata-mappings/mappings/main.yml.
+
+How it works
+  Outputs a JSON array with one object per <meta> tag, and the object's keys are
+  the tag's attributes:
+
+    [{"name": "description", "content": "..."},
+     {"property": "og:title", "content": "..."}]
+
+  The theme decodes it and adds each entry to the page head as an html_tag, so
+  Drupal does the HTML escaping. Declare the display as application/json.
+
+Field map
+  label                                  og:title, og:image:alt
+  abstract, else description, else a
+  sentence built from label, date_created
+  or date_issued, type and collection    description, og:description
+  as:image, else first page of a PDF     og:image
+  ismemberof (or inherited through
+  ispartof), else physical_collection    the collection named in the description
+
+  abstract comes first because the mapping defines it as the summary;
+  description often holds cataloguing notes.
+
+  Twitter/X reads og:title, og:description and og:image when it has no tag of
+  its own, so twitter:card is the only twitter tag needed.
+
+  The caller must put as:image in sequence order, as Archipelago's formatters do.
+#}
+
+{# -- Configuration ------------------------------------------------------- #}
+
+{% set site_name = 'Texas A&M University Libraries Digital Collections' %}
+{% set libraries_name = 'Texas A&M University Libraries' %}
+{% set description_limit = 160 %}
+{% set image_width = 1200 %}
+
+{# Absolute URL of an image for objects with none of their own (most audio and
+   video) and for embargoed objects. Use a PNG or JPEG: link previews do not show
+   SVG. While this is empty, those pages get no og:image. #}
+{% set default_image = '' %}
+
+{# ADO types whose stored value does not read well. Others are used as stored. #}
+{% set type_labels = {
+  '3DModel': '3D model',
+  'ArchivalDescription': 'Archival description',
+  'AudioObject': 'Audio recording',
+  'Box_Folder': 'Folder',
+  'CreativeWorkSeries': 'Series',
+  'DQI_Edition': 'Edition',
+  'DigitalDocument': 'Document',
+  'Movie': 'Film',
+  'MusicRecording': 'Music recording',
+  'NewspaperIssue': 'Newspaper issue',
+  'PanoramaTour': 'Panorama tour',
+  'PodcastEpisode': 'Podcast episode',
+  'PublicationIssue': 'Issue',
+  'ShortStory': 'Short story',
+  'StreamingVideo': 'Video',
+  'VideoObject': 'Video',
+  'VisualArtwork': 'Artwork',
+  'WebPage': 'Web archive'
+} %}
+
+{# -- Collection ---------------------------------------------------------- #}
+
+{# Pages and parts may only have ispartof, so climb until something names its
+   collection. Unpublished parents are ignored so their titles are not exposed. #}
+{% set collection = '' %}
+{% set current = data %}
+{% for depth in 1..3 %}
+  {% if collection is empty and current is not empty %}
+    {% set member_of = current.ismemberof|default('') %}
+    {% set member_of = member_of is iterable ? member_of|first : member_of %}
+    {% set part_of = current.ispartof|default('') %}
+    {% set part_of = part_of is iterable ? part_of|first : part_of %}
+    {% set parent_id = member_of ?: part_of %}
+    {% set parent = parent_id ? bamboo_load_entity('node', parent_id) : null %}
+    {% set current = {} %}
+    {% if parent and parent.isPublished() %}
+      {% if member_of %}
+        {% set collection = parent.label() %}
+      {% else %}
+        {% set current = parent.field_descriptive_metadata.value|default('{}')|sbf_json_decode %}
+      {% endif %}
+    {% endif %}
+  {% endif %}
+{% endfor %}
+
+{# -- Clean text ---------------------------------------------------------- #}
+
+{# Every value may be a string or an array of strings, and some hold HTML. Each
+   becomes one line of plain text. #}
+{% set text = {} %}
+{% for key, raw in {
+  'title': data.label|default(node.label()),
+  'abstract': data.abstract|default(''),
+  'description': data.description|default(''),
+  'collection': collection ?: data.physical_collection|default('')
+} %}
+  {% set parts = [] %}
+  {% for item in (raw is iterable ? raw : [raw]) %}
+    {% set part = item is iterable ? '' : item ~ '' %}
+    {% if part matches '/<\\/?[a-zA-Z]/' %}
+      {# The space keeps words in neighbouring paragraphs apart. #}
+      {% set part = part|preg_replace('/<(br|\\/(p|div|li|h[1-6]))\\b/i', ' <$1')|striptags %}
+    {% endif %}
+    {% set part = part|replace({'&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>', '&amp;': '&'}) %}
+    {% set part = part|preg_replace('/\\s+/u', ' ')|trim %}
+    {% if part is not empty %}
+      {# Separate notes run together without a full stop between them. #}
+      {% if key in ['abstract', 'description'] and not (part matches '/[.!?;:]["\')\\]]*$/') %}
+        {% set part = part ~ '.' %}
+      {% endif %}
+      {% set parts = parts|merge([part]) %}
+    {% endif %}
+  {% endfor %}
+  {% set text = text|merge({(key): key in ['title', 'collection'] ? parts|first|default('') : parts|join(' ')}) %}
+{% endfor %}
+
+{# -- Description --------------------------------------------------------- #}
+
+{# "the Yell Books collection", "the Woellhof Rare Map Collection" #}
+{% set source = libraries_name %}
+{% if text.collection is not empty %}
+  {% set source = (text.collection|lower starts with 'the ' ? '' : 'the ') ~ text.collection
+    ~ (text.collection|lower matches '/\\b(collections?|archives?|papers|records)\\b/' ? '' : ' collection')
+    ~ ', ' ~ libraries_name %}
+{% endif %}
+
+{% set description = text.abstract ?: text.description %}
+{% if description is not empty %}
+  {# Name the collection when there is room for it. #}
+  {% set longer = description ~ ' From ' ~ source ~ '.' %}
+  {% if longer|length <= description_limit %}
+    {% set description = longer %}
+  {% endif %}
+{% else %}
+  {% set ado_type = data.type is iterable ? data.type|first : data.type %}
+  {% set type_label = type_labels[ado_type]|default(ado_type)|default('Item') %}
+  {% set date = data.date_created|default(data.date_issued|default('')) %}
+  {% set date = (date is iterable ? date|first : date)|edtf_2_human_date %}
+  {% set description = text.title ~ (date ? ', ' ~ date : '') %}
+  {% set description = description ~ (description matches '/[.!?]$/' ? ' ' : '. ') ~ type_label ~ ' from ' ~ source ~ '.' %}
+{% endif %}
+
+{# Cut at a word, and count the ellipsis towards the limit. #}
+{% if description|length > description_limit %}
+  {% set cut = description|slice(0, description_limit - 1) %}
+  {% if description|slice(description_limit - 1, 1) != ' ' and ' ' in cut %}
+    {% set cut = cut|split(' ')|slice(0, -1)|join(' ') %}
+  {% endif %}
+  {% set description = cut|trim(' ,;:.', 'right') ~ '…' %}
+{% endif %}
+
+{# -- Image --------------------------------------------------------------- #}
+
+{% set image = '' %}
+{% if iiif_server and not data_embargo.embargoed|default(false) %}
+  {% set file = data['as:image']|default([])|first %}
+  {% set page = '' %}
+  {% if not file %}
+    {% for document in data['as:document']|default([]) %}
+      {% if not file and document['dr:mimetype']|default('') == 'application/pdf' %}
+        {% set file = document %}
+        {% set page = ';1' %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+  {% if file %}
+    {# Do not ask the image server to enlarge a smaller original. #}
+    {% set original_width = page ? 0 : file['flv:exif'].ImageWidth|default(0) %}
+    {% set width = original_width > 0 and original_width < image_width ? original_width : image_width %}
+    {% set image = iiif_server|trim('/', 'right') ~ '/' ~ file.url|replace({'s3://': '', 'private://': ''})|url_encode ~ page ~ '/full/' ~ width ~ ',/0/default.jpg' %}
+  {% endif %}
+{% endif %}
+{% set has_own_image = image is not empty %}
+{% set image = image ?: default_image %}
+
+{# -- URL ----------------------------------------------------------------- #}
+
+{% if node.id %}
+  {% set nodeurl = url('entity.node.canonical', {'node': node.id}, {'absolute': true})|render ~ '' %}
+{% else %}
+  {% set nodeurl = currenturl|render ~ '' %}
+{% endif %}
+
+{# -- Tags ---------------------------------------------------------------- #}
+
+{% set tags = [
+  {'name': 'description', 'content': description},
+  {'property': 'og:type', 'content': 'website'},
+  {'property': 'og:site_name', 'content': site_name},
+  {'property': 'og:url', 'content': nodeurl},
+  {'property': 'og:title', 'content': text.title},
+  {'property': 'og:description', 'content': description},
+  {'property': 'og:image', 'content': image},
+  {'property': 'og:image:alt', 'content': has_own_image ? text.title : ''},
+  {'name': 'twitter:card', 'content': has_own_image ? 'summary_large_image' : 'summary'}
+] %}
+
+{# array_values is what keeps this a JSON array after empty tags are dropped:
+   filter preserves keys, and merge renumbers them.
+   129 = JSON_HEX_TAG | JSON_PRETTY_PRINT, as in schema_org.twig.html. #}
+{{ []|merge(tags|filter(t => t.content is not empty))|json_encode(129)|raw }}
