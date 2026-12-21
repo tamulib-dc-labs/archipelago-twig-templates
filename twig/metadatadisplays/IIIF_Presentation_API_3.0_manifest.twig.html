@@ -338,12 +338,6 @@ Without Double quotes.
       "value": { "{{ len }}": [{{ data.format|json_encode|raw }}] }
     },
     {% endif %}
-    {% if data.type %}
-    {
-      "label": { "{{ len }}": ["ADO Type"] },
-      "value": { "{{ len }}": [{{ data.type|json_encode|raw }}] }
-    },
-    {% endif %}
     {#- genre_form and genre_form_linked_data share one label, so they share one entry -#}
     {% set genre_values = data.genre_form is iterable ? data.genre_form : (data.genre_form ? [data.genre_form] : []) %}
     {% set genre_ld_items = data.genre_form_linked_data.value is defined ? [data.genre_form_linked_data] : (data.genre_form_linked_data is iterable ? data.genre_form_linked_data : []) %}

@@ -317,9 +317,6 @@ Simple Dublin Core XML --Contributor, Coverage, and Format elements unmapped #}
 {% endif %}
 
 {# Type #}
-{% if data.type|length > 0 %}
-	<dc:type>{{ data.type }}</dc:type>
-{% endif %} 
 {% if data.content_type|length > 0 %}
      {% if data.content_type is iterable %}
      	{% for type in data.content_type %}
